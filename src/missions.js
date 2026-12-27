@@ -123,9 +123,13 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
   scene.add(navArrow);
 
   function setTaxiEnabled(val) {
+    const wasOff = !taxiEnabled;
     taxiEnabled = val;
     beaconRing.visible = val;
     navArrow.visible = val;
+    if (val && wasOff) {
+      pickNextRandomMission();
+    }
   }
 
   function pickNextRandomMission() {

@@ -423,11 +423,14 @@ document.addEventListener('visibilitychange', () => {
 
 const camTargetPos = new THREE.Vector3();
 const camLookAt = new THREE.Vector3();
+const smoothedLookAt = new THREE.Vector3();
+let hasInitCam = false;
 
 function updateCamera(dt, carPos, heading) {
   // GTA-style auto-recentering behind the car when Gas or Brake is pressed
   if (!isDraggingCam && (input.up || input.down)) {
-    camYawOffset = THREE.MathUtils.lerp(camYawOffset, 0, Math.min(1, dt * 3.8));
+    const recenterAlpha = 1 - Math.exp(-3.8 * dt);
+    camYawOffset = THREE.MathUtils.lerp(camYawOffset, 0, recenterAlpha);
   }
 
   const mode = CAMERA_MODES[cameraModeIndex];
@@ -436,18 +439,29 @@ function updateCamera(dt, carPos, heading) {
   const cosH = Math.cos(viewYaw);
   const isCompactView = window.innerHeight < 540 || window.innerWidth < 768;
 
+  // Frame-rate independent exponential damping eliminates micro-jitter / shaking
+  const posAlpha = 1 - Math.exp(-(isDraggingCam ? 22 : 12) * dt);
+  const lookAlpha = 1 - Math.exp(-16 * dt);
+
   if (mode === 'Chase') {
     const dist = (isCompactView ? 7.6 : 9.6) * camZoom;
     const height = (isCompactView ? 1.8 : 2.1) + Math.sin(camPitchOffset) * (isCompactView ? 4.8 : 6.8) * camZoom;
     camTargetPos.set(carPos.x - sinH * dist, carPos.y + height, carPos.z - cosH * dist);
     camLookAt.set(carPos.x + sinH * 4, carPos.y + 1.3, carPos.z + cosH * 4);
-    // Tighter follow lerp so the car stays close & large even at 250 KM/H on mobile
-    camera.position.lerp(camTargetPos, Math.min(1, dt * (isDraggingCam ? 20 : 16)));
+    if (!hasInitCam) {
+      camera.position.copy(camTargetPos);
+      smoothedLookAt.copy(camLookAt);
+      hasInitCam = true;
+    } else {
+      camera.position.lerp(camTargetPos, posAlpha);
+      smoothedLookAt.lerp(camLookAt, lookAlpha);
+    }
   } else if (mode === 'Low') {
     const dist = (isCompactView ? 5.8 : 6.8) * camZoom;
     camTargetPos.set(carPos.x - sinH * dist, carPos.y + 1.85, carPos.z - cosH * dist);
     camLookAt.set(carPos.x + sinH * 6, carPos.y + 1.1, carPos.z + cosH * 6);
-    camera.position.lerp(camTargetPos, Math.min(1, dt * (isDraggingCam ? 20 : 16)));
+    camera.position.lerp(camTargetPos, posAlpha);
+    smoothedLookAt.lerp(camLookAt, lookAlpha);
   } else {
     // Exterior Windshield / Hood Glass View (outside front glass over sculpted hood)
     const carSin = Math.sin(heading);
@@ -455,9 +469,10 @@ function updateCamera(dt, carPos, heading) {
     camTargetPos.set(carPos.x + carSin * 0.42, carPos.y + 1.48, carPos.z + carCos * 0.42);
     camLookAt.set(carPos.x + sinH * 18, carPos.y + 1.15, carPos.z + cosH * 18);
     camera.position.copy(camTargetPos);
+    smoothedLookAt.copy(camLookAt);
   }
 
-  camera.lookAt(camLookAt);
+  camera.lookAt(smoothedLookAt);
 }
 
 function drawMinimap(carPos, heading) {
