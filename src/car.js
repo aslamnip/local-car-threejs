@@ -1,0 +1,400 @@
+import * as THREE from 'three';
+import { getDriveSurfaceHeight, getRoadInfo, getRoadPoint, WORLD_SIZE } from './world.js';
+
+function createSportsCarBody(bodyMat, glassMat, trimMat) {
+  const group = new THREE.Group();
+
+  // Sleek aerodynamic side profile extruded across car width
+  const shape = new THREE.Shape();
+  shape.moveTo(-2.22, 0.28); // Rear bumper bottom
+  shape.lineTo(2.15, 0.24);  // Front splitter
+  shape.quadraticCurveTo(2.3, 0.38, 2.22, 0.56); // Nose tip
+  shape.quadraticCurveTo(1.75, 0.76, 1.05, 0.84); // Sloped hood
+  shape.lineTo(0.32, 1.24);  // Windshield
+  shape.quadraticCurveTo(-0.25, 1.32, -0.95, 1.18); // Coupe roofline
+  shape.lineTo(-1.82, 0.92); // Fastback rear glass
+  shape.lineTo(-2.22, 0.84); // Rear decklid
+  shape.lineTo(-2.28, 0.44); // Rear fascia
+  shape.closePath();
+
+  const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
+    depth: 1.88,
+    bevelEnabled: true,
+    bevelThickness: 0.1,
+    bevelSize: 0.08,
+    bevelSegments: 3,
+  });
+  // Center width along X and orient length along +Z
+  extrudeGeo.translate(0, 0, -0.94);
+  extrudeGeo.rotateY(-Math.PI / 2);
+
+  const mainShell = new THREE.Mesh(extrudeGeo, bodyMat);
+  mainShell.castShadow = true;
+  mainShell.receiveShadow = true;
+  group.add(mainShell);
+
+  // Tinted Panoramic Windshield & Side Greenhouse
+  const cabinGlass = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.38, 1.78), glassMat);
+  cabinGlass.position.set(0, 1.04, -0.22);
+  cabinGlass.rotation.x = 0.04;
+  group.add(cabinGlass);
+
+  // Front Splitter & Side Skirts
+  const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.07, 0.36), trimMat);
+  splitter.position.set(0, 0.24, 2.18);
+  group.add(splitter);
+
+  [-0.98, 0.98].forEach((x) => {
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 2.55), trimMat);
+    skirt.position.set(x, 0.25, 0);
+    group.add(skirt);
+  });
+
+  // Front Grille
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.2, 0.08), trimMat);
+  grille.position.set(0, 0.42, 2.26);
+  group.add(grille);
+
+  // Rear Diffuser + Dual Exhausts
+  const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.18, 0.22), trimMat);
+  diffuser.position.set(0, 0.32, -2.24);
+  group.add(diffuser);
+
+  const exhaustMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.95, roughness: 0.15 });
+  [-0.62, -0.48, 0.48, 0.62].forEach((x) => {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.18, 10), exhaustMat);
+    pipe.rotation.x = Math.PI / 2;
+    pipe.position.set(x, 0.3, -2.32);
+    group.add(pipe);
+  });
+
+  // Aerodynamic Rear Wing
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.055, 0.34), trimMat);
+  wing.position.set(0, 1.1, -2.08);
+  wing.castShadow = true;
+  group.add(wing);
+
+  [-0.58, 0.58].forEach((x) => {
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.16), trimMat);
+    strut.position.set(x, 0.96, -2.05);
+    group.add(strut);
+  });
+
+  // Side Mirrors
+  [-1.04, 1.04].forEach((x) => {
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.09, 0.15), bodyMat);
+    mirror.position.set(x, 0.92, 0.58);
+    group.add(mirror);
+  });
+
+  return group;
+}
+
+export function createCar(scene, options = {}) {
+  const isFlatWorld = Boolean(options.flatWorld);
+  const customSpawn = options.spawnPoint || null;
+  const carRoot = new THREE.Group();
+  const chassis = new THREE.Group();
+  carRoot.add(chassis);
+
+  // High-Gloss PBR Clearcoat Automotive Paint
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    color: 0xff5e1a,
+    metalness: 0.78,
+    roughness: 0.18,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.4,
+  });
+
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0x111827,
+    metalness: 0.45,
+    roughness: 0.45,
+  });
+
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x090d16,
+    metalness: 0.1,
+    roughness: 0.04,
+    clearcoat: 1.0,
+    envMapIntensity: 1.8,
+    transparent: true,
+    opacity: 0.82,
+  });
+
+  const headlightMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xe0f2fe,
+    emissiveIntensity: 0.3,
+  });
+
+  const taillightMat = new THREE.MeshStandardMaterial({
+    color: 0x991b1b,
+    emissive: 0xff1e1e,
+    emissiveIntensity: 0.3,
+  });
+
+  const bodyMesh = createSportsCarBody(bodyMat, glassMat, trimMat);
+  chassis.add(bodyMesh);
+
+  // Sleek LED Headlights + Full-Width LED Taillight Bar
+  [-0.72, 0.72].forEach((x) => {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.1), headlightMat);
+    hl.position.set(x, 0.56, 2.24);
+    hl.rotation.y = x > 0 ? -0.18 : 0.18;
+    chassis.add(hl);
+  });
+
+  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.07, 0.08), taillightMat);
+  tailBar.position.set(0, 0.74, -2.26);
+  chassis.add(tailBar);
+
+  // SpotLight Beams for Evening / Night Driving
+  const leftBeam = new THREE.SpotLight(0xeef6ff, 0, 120, Math.PI / 4.5, 0.45, 1.15);
+  leftBeam.position.set(-0.7, 0.65, 2.2);
+  leftBeam.target.position.set(-0.7, 0.0, 28);
+  chassis.add(leftBeam, leftBeam.target);
+
+  const rightBeam = new THREE.SpotLight(0xeef6ff, 0, 120, Math.PI / 4.5, 0.45, 1.15);
+  rightBeam.position.set(0.7, 0.65, 2.2);
+  rightBeam.target.position.set(0.7, 0.0, 28);
+  chassis.add(rightBeam, rightBeam.target);
+
+  // 4 Detailed Wheels (Rubber Tire + Alloy Rim + Spokes)
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xe4e4e7, metalness: 0.92, roughness: 0.16 });
+  const caliperMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 });
+
+  const wheelMeshes = [];
+  const frontSteerPivots = [];
+
+  const wheelPositions = [
+    { x: -1.0, z: 1.42, front: true },
+    { x: 1.0, z: 1.42, front: true },
+    { x: -1.0, z: -1.42, front: false },
+    { x: 1.0, z: -1.42, front: false },
+  ];
+
+  wheelPositions.forEach(({ x, z, front }) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 0.38, z);
+
+    const wheelGroup = new THREE.Group();
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.3, 24), tireMat);
+    tire.rotation.z = Math.PI / 2;
+    tire.castShadow = true;
+    wheelGroup.add(tire);
+
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.31, 14), rimMat);
+    rim.rotation.z = Math.PI / 2;
+    wheelGroup.add(rim);
+
+    // 5-Spoke Detail
+    for (let s = 0; s < 5; s++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.045, 0.44), rimMat);
+      spoke.rotation.x = (s / 5) * Math.PI;
+      wheelGroup.add(spoke);
+    }
+
+    // Red Brake Caliper
+    const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.14), caliperMat);
+    caliper.position.set(x > 0 ? -0.06 : 0.06, 0.08, -0.1);
+    pivot.add(caliper);
+
+    pivot.add(wheelGroup);
+    carRoot.add(pivot);
+    wheelMeshes.push(wheelGroup);
+    if (front) frontSteerPivots.push(pivot);
+  });
+
+  scene.add(carRoot);
+
+  const state = {
+    x: 0,
+    z: 0,
+    heading: 0,
+    speed: 0,
+    steerAngle: 0,
+    lightsMode: 'auto',
+    gripFactor: 1.0,
+  };
+
+  function resetPosition() {
+    if (customSpawn) {
+      state.x = customSpawn.x;
+      state.z = customSpawn.z;
+      state.heading = customSpawn.heading || 0;
+      state.speed = 0;
+      state.steerAngle = 0;
+      carRoot.position.set(state.x, 0.14, state.z);
+      carRoot.rotation.set(0, state.heading, 0);
+      return;
+    }
+    // Spawn directly on the scenic coastal highway facing the mountains & waterfall curve
+    const startAngle = -0.15;
+    const p1 = getRoadPoint(startAngle);
+    const p2 = getRoadPoint(startAngle - 0.04);
+    state.x = p1.x;
+    state.z = p1.z;
+    state.heading = Math.atan2(p2.x - p1.x, p2.z - p1.z);
+    state.speed = 0;
+    state.steerAngle = 0;
+    const y = getDriveSurfaceHeight(state.x, state.z);
+    carRoot.position.set(state.x, y, state.z);
+    carRoot.rotation.set(0, state.heading, 0);
+  }
+  resetPosition();
+
+  function setPaintColor(hex) {
+    bodyMat.color.set(hex);
+  }
+
+  function update(dt, input, isDark, obstacles = [], isBlockedByWater = null) {
+    const maxSpeed = 52;
+    const maxReverse = -15;
+    const accel = 24;
+    const brakeForce = 36;
+    const drag = 5.2;
+
+    let isBraking = false;
+    if (input.up) {
+      state.speed += accel * dt;
+    } else if (input.down) {
+      if (state.speed > 1.5) {
+        state.speed -= brakeForce * dt;
+        isBraking = true;
+      } else {
+        state.speed -= accel * 0.65 * dt;
+      }
+    } else {
+      const sign = Math.sign(state.speed);
+      state.speed -= sign * Math.min(Math.abs(state.speed), drag * dt);
+    }
+
+    if (input.space) {
+      isBraking = true;
+      const sign = Math.sign(state.speed);
+      state.speed -= sign * Math.min(Math.abs(state.speed), brakeForce * 1.15 * dt);
+    }
+
+    state.speed = THREE.MathUtils.clamp(state.speed, maxReverse, maxSpeed);
+
+    const targetSteer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    const maxSteer = 0.52;
+    state.steerAngle = THREE.MathUtils.lerp(state.steerAngle, targetSteer * maxSteer, Math.min(1, dt * 8));
+
+    const speedFactor = Math.min(1, Math.abs(state.speed) / 8);
+    const turnDir = state.speed >= 0 ? 1 : -1;
+    state.heading += state.steerAngle * speedFactor * turnDir * 2.1 * state.gripFactor * dt;
+
+    // Proposed movement
+    const prevX = state.x;
+    const prevZ = state.z;
+    state.x += Math.sin(state.heading) * state.speed * dt;
+    state.z += Math.cos(state.heading) * state.speed * dt;
+
+    // Prevent driving into rivers (stops at riverbank)
+    let didCollide = false;
+    if (isBlockedByWater && isBlockedByWater(state.x, state.z)) {
+      state.x = prevX;
+      state.z = prevZ;
+      if (Math.abs(state.speed) > 4) didCollide = true;
+      state.speed *= -0.25;
+    }
+
+    // Collision Detection against Trees, Rocks, Guardrails & Street Lamps
+    const carRadius = 1.65;
+    for (let i = 0; i < obstacles.length; i++) {
+      const obs = obstacles[i];
+      const dx = state.x - obs.x;
+      const dz = state.z - obs.z;
+      const minDist = carRadius + obs.radius;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < minDist * minDist && distSq > 0.0001) {
+        const dist = Math.sqrt(distSq);
+        const nx = dx / dist;
+        const nz = dz / dist;
+        const overlap = minDist - dist;
+        state.x += nx * overlap;
+        state.z += nz * overlap;
+        if (Math.abs(state.speed) > 4) didCollide = true;
+        // Impact bounce & speed loss
+        state.speed *= -0.3;
+      }
+    }
+
+    // Keep inside world bounds (5km radius for OSM map, WORLD_SIZE for coastal)
+    const limit = isFlatWorld ? 4800 : WORLD_SIZE * 0.45;
+    state.x = THREE.MathUtils.clamp(state.x, -limit, limit);
+    state.z = THREE.MathUtils.clamp(state.z, -limit, limit);
+
+    const y = isFlatWorld ? 0.14 : getDriveSurfaceHeight(state.x, state.z);
+    if (!isFlatWorld && y < 0.25) {
+      // Shallow water resistance
+      state.speed *= 1 - 1.8 * dt;
+    }
+
+    const sampleDist = 1.6;
+    const fx = state.x + Math.sin(state.heading) * sampleDist;
+    const fz = state.z + Math.cos(state.heading) * sampleDist;
+    const rx = state.x + Math.cos(state.heading) * 1.0;
+    const rz = state.z - Math.sin(state.heading) * 1.0;
+
+    const frontY = isFlatWorld ? 0.14 : getDriveSurfaceHeight(fx, fz);
+    const rightY = isFlatWorld ? 0.14 : getDriveSurfaceHeight(rx, rz);
+
+    const pitch = Math.atan2(y - frontY, sampleDist);
+    const roll = Math.atan2(rightY - y, 1.0);
+
+    carRoot.position.set(state.x, Math.max(0.15, y), state.z);
+    carRoot.rotation.order = 'YXZ';
+    carRoot.rotation.y = state.heading;
+    carRoot.rotation.x = THREE.MathUtils.lerp(carRoot.rotation.x, pitch, Math.min(1, dt * 10));
+    carRoot.rotation.z = THREE.MathUtils.lerp(carRoot.rotation.z, roll, Math.min(1, dt * 10));
+
+    const targetPitch = (input.up ? -0.025 : 0) + (isBraking ? 0.035 : 0);
+    const targetRoll = -state.steerAngle * speedFactor * 0.08;
+    chassis.rotation.x = THREE.MathUtils.lerp(chassis.rotation.x, targetPitch, Math.min(1, dt * 8));
+    chassis.rotation.z = THREE.MathUtils.lerp(chassis.rotation.z, targetRoll, Math.min(1, dt * 8));
+
+    const spinDelta = (state.speed * dt) / 0.38;
+    wheelMeshes.forEach((w) => {
+      w.rotation.x += spinDelta;
+    });
+    frontSteerPivots.forEach((p) => {
+      p.rotation.y = state.steerAngle * 0.7;
+    });
+
+    const headlightsOn = state.lightsMode === 'on' || (state.lightsMode === 'auto' && isDark);
+    const targetBeam = headlightsOn ? 55 : 0;
+    leftBeam.intensity = targetBeam;
+    rightBeam.intensity = targetBeam;
+    headlightMat.emissiveIntensity = headlightsOn ? 2.6 : 0.3;
+    taillightMat.emissiveIntensity = isBraking ? 3.5 : headlightsOn ? 1.4 : 0.3;
+
+    if (!isFlatWorld) {
+      const { dist } = getRoadInfo(state.x, state.z);
+      if (dist > 9.5 && Math.abs(state.speed) > 20) {
+        state.speed *= 1 - 0.32 * dt;
+      }
+    }
+
+    return {
+      speedKmh: Math.round(Math.abs(state.speed) * 3.6),
+      isReversing: state.speed < -0.5,
+      isBraking,
+      didCollide,
+      position: carRoot.position,
+      heading: state.heading,
+    };
+  }
+
+  return {
+    mesh: carRoot,
+    state,
+    update,
+    resetPosition,
+    setPaintColor,
+  };
+}

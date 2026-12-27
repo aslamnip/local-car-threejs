@@ -1,0 +1,325 @@
+import * as THREE from 'three';
+import { createWorld } from './world.js';
+import { createOsmWorld } from './osm_world.js';
+import { createCar } from './car.js';
+import { createWeather } from './weather.js';
+import { createEnvironment } from './environment.js';
+import { createAudio } from './audio.js';
+
+const params = new URLSearchParams(window.location.search);
+const mapMode = params.get('map') === 'coastal' ? 'coastal' : 'osm';
+
+const canvas = document.getElementById('game-canvas');
+const startOverlay = document.getElementById('start-overlay');
+const startBtn = document.getElementById('start-btn');
+const exitBtn = document.getElementById('exit-btn');
+const speedPill = document.getElementById('speed-pill');
+const speedValueEl = document.getElementById('speed-value');
+const touchControls = document.getElementById('touch-controls');
+
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(
+  62,
+  window.innerWidth / window.innerHeight,
+  0.3,
+  3000
+);
+
+// Build selected World (Real OSM Area vs Coastal Hills), Car, Weather & Environment
+const world = mapMode === 'osm' ? await createOsmWorld(scene) : createWorld(scene);
+const car = createCar(
+  scene,
+  mapMode === 'osm' ? { flatWorld: true, spawnPoint: world.spawnPoint } : {}
+);
+const weather = createWeather(scene);
+const env = createEnvironment(scene, world, weather, car, renderer);
+const audio = createAudio();
+
+let isPlaying = false;
+
+startBtn.addEventListener('click', () => {
+  audio.init();
+  isPlaying = true;
+  startOverlay.classList.add('hidden');
+  exitBtn.classList.remove('hidden');
+  speedPill.classList.remove('hidden');
+  touchControls.classList.remove('hidden');
+});
+
+exitBtn.addEventListener('click', () => {
+  isPlaying = false;
+  startOverlay.classList.remove('hidden');
+  exitBtn.classList.add('hidden');
+  speedPill.classList.add('hidden');
+  touchControls.classList.add('hidden');
+  Object.keys(input).forEach((k) => {
+    input[k] = false;
+  });
+});
+
+// Sync Map Toggle UI
+document.querySelectorAll('#map-controls .pill-btn').forEach((btn) => {
+  btn.classList.toggle('active', btn.dataset.map === mapMode);
+});
+document.getElementById('map-controls').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-map]');
+  if (!btn || btn.dataset.map === mapMode) return;
+  const nextUrl = new URL(window.location.href);
+  nextUrl.searchParams.set('map', btn.dataset.map);
+  window.location.href = nextUrl.toString();
+});
+
+const input = {
+  up: false,
+  down: false,
+  left: false,
+  right: false,
+  space: false,
+};
+
+const CAMERA_MODES = ['Chase', 'Low', 'Hood'];
+let cameraModeIndex = 0;
+
+// 360-degree Drag-to-Look Camera Orbit & Zoom State
+let camYawOffset = 0;
+let camPitchOffset = 0.28;
+let camZoom = 1.0;
+let isDraggingCam = false;
+let lastPointerX = 0;
+let lastPointerY = 0;
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!isPlaying) return;
+  isDraggingCam = true;
+  lastPointerX = e.clientX;
+  lastPointerY = e.clientY;
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!isDraggingCam) return;
+  const dx = e.clientX - lastPointerX;
+  const dy = e.clientY - lastPointerY;
+  lastPointerX = e.clientX;
+  lastPointerY = e.clientY;
+  camYawOffset -= dx * 0.007;
+  camPitchOffset = THREE.MathUtils.clamp(camPitchOffset + dy * 0.005, 0.05, 1.15);
+});
+
+window.addEventListener('pointerup', () => {
+  isDraggingCam = false;
+});
+
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (!isPlaying) return;
+    e.preventDefault();
+    camZoom = THREE.MathUtils.clamp(camZoom + e.deltaY * 0.001, 0.6, 2.2);
+  },
+  { passive: false }
+);
+
+const cameraBtn = document.getElementById('camera-btn');
+const lightsBtn = document.getElementById('lights-btn');
+
+document.getElementById('time-controls').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-time]');
+  if (!btn) return;
+  document.querySelectorAll('#time-controls .pill-btn').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  env.setTime(btn.dataset.time);
+});
+
+document.getElementById('season-controls').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-season]');
+  if (!btn) return;
+  document.querySelectorAll('#season-controls .pill-btn').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  env.setSeason(btn.dataset.season);
+});
+
+document.getElementById('color-controls').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-color]');
+  if (!btn) return;
+  document.querySelectorAll('#color-controls .swatch').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  car.setPaintColor(btn.dataset.color);
+});
+
+function cycleCamera() {
+  cameraModeIndex = (cameraModeIndex + 1) % CAMERA_MODES.length;
+  camYawOffset = 0;
+  camZoom = 1.0;
+  cameraBtn.textContent = `Cam: ${CAMERA_MODES[cameraModeIndex]} (C)`;
+}
+
+function cycleLights() {
+  const order = ['auto', 'on', 'off'];
+  const next = order[(order.indexOf(car.state.lightsMode) + 1) % order.length];
+  car.state.lightsMode = next;
+  const label = next.charAt(0).toUpperCase() + next.slice(1);
+  lightsBtn.textContent = `Lights: ${label} (L)`;
+}
+
+cameraBtn.addEventListener('click', cycleCamera);
+lightsBtn.addEventListener('click', cycleLights);
+
+window.addEventListener('keydown', (e) => {
+  if (!isPlaying) return;
+  switch (e.code) {
+    case 'KeyW':
+    case 'ArrowUp':
+      input.up = true;
+      break;
+    case 'KeyS':
+    case 'ArrowDown':
+      input.down = true;
+      break;
+    case 'KeyA':
+    case 'ArrowLeft':
+      input.left = true;
+      break;
+    case 'KeyD':
+    case 'ArrowRight':
+      input.right = true;
+      break;
+    case 'Space':
+      input.space = true;
+      break;
+    case 'KeyC':
+      cycleCamera();
+      break;
+    case 'KeyL':
+      cycleLights();
+      break;
+    case 'KeyR':
+      car.resetPosition();
+      break;
+    case 'KeyH':
+      audio.playHorn();
+      break;
+    case 'KeyM':
+      audio.setMuted(!audio.isMuted);
+      break;
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  switch (e.code) {
+    case 'KeyW':
+    case 'ArrowUp':
+      input.up = false;
+      break;
+    case 'KeyS':
+    case 'ArrowDown':
+      input.down = false;
+      break;
+    case 'KeyA':
+    case 'ArrowLeft':
+      input.left = false;
+      break;
+    case 'KeyD':
+    case 'ArrowRight':
+      input.right = false;
+      break;
+    case 'Space':
+      input.space = false;
+      break;
+  }
+});
+
+document.querySelectorAll('.touch-btn').forEach((btn) => {
+  const key = btn.dataset.key;
+  const setKey = (val) => {
+    input[key] = val;
+  };
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    setKey(true);
+  });
+  btn.addEventListener('pointerup', () => setKey(false));
+  btn.addEventListener('pointercancel', () => setKey(false));
+  btn.addEventListener('pointerleave', () => setKey(false));
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+let isPaused = document.hidden;
+document.addEventListener('visibilitychange', () => {
+  isPaused = document.hidden;
+  if (!isPaused) {
+    lastTime = performance.now();
+    requestAnimationFrame(animate);
+  }
+});
+
+const camTargetPos = new THREE.Vector3();
+const camLookAt = new THREE.Vector3();
+
+function updateCamera(dt, carPos, heading) {
+  const mode = CAMERA_MODES[cameraModeIndex];
+  const viewYaw = heading + camYawOffset;
+  const sinH = Math.sin(viewYaw);
+  const cosH = Math.cos(viewYaw);
+
+  if (mode === 'Chase') {
+    const dist = 10.2 * camZoom;
+    const height = (2.2 + Math.sin(camPitchOffset) * 7.5) * camZoom;
+    camTargetPos.set(carPos.x - sinH * dist, carPos.y + height, carPos.z - cosH * dist);
+    camLookAt.set(carPos.x + sinH * 4, carPos.y + 1.4, carPos.z + cosH * 4);
+    camera.position.lerp(camTargetPos, Math.min(1, dt * (isDraggingCam ? 18 : 7.5)));
+  } else if (mode === 'Low') {
+    const dist = 7.2 * camZoom;
+    camTargetPos.set(carPos.x - sinH * dist, carPos.y + 2.0, carPos.z - cosH * dist);
+    camLookAt.set(carPos.x + sinH * 6, carPos.y + 1.1, carPos.z + cosH * 6);
+    camera.position.lerp(camTargetPos, Math.min(1, dt * (isDraggingCam ? 18 : 8)));
+  } else {
+    camTargetPos.set(carPos.x + Math.sin(heading) * 0.6, carPos.y + 1.65, carPos.z + Math.cos(heading) * 0.6);
+    camLookAt.set(carPos.x + sinH * 18, carPos.y + 1.35, carPos.z + cosH * 18);
+    camera.position.copy(camTargetPos);
+  }
+
+  camera.lookAt(camLookAt);
+}
+
+let lastTime = performance.now();
+let elapsed = 0;
+
+function animate(now) {
+  if (isPaused) return;
+  requestAnimationFrame(animate);
+
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  elapsed += dt;
+
+  const carInfo = car.update(dt, input, env.isDark, world.obstacles, world.isBlockedByWater);
+  if (carInfo.didCollide) audio.playCollision();
+  audio.update(carInfo.speedKmh, input.up, carInfo.isBraking, isPlaying, env.currentSeason);
+  world.updateWorld(dt, elapsed);
+  env.update(carInfo.position);
+  weather.update(dt, carInfo.position, elapsed);
+  updateCamera(dt, carInfo.position, carInfo.heading);
+  speedValueEl.textContent = carInfo.speedKmh;
+
+  renderer.render(scene, camera);
+}
+
+requestAnimationFrame(animate);

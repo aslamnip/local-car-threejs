@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Horizon Drive 3D — Open World Car Game</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas" role="img" aria-label="Interactive 3D open-world car driving game"></canvas>
+
+  <!-- Start Screen Menu (Shown on page load & when Exit is clicked) -->
+  <div class="start-overlay" id="start-overlay">
+    <div class="start-card">
+      <div class="start-header">
+        <div class="brand-title">HORIZON DRIVE <span class="badge">3D</span></div>
+        <p class="start-subtitle">Open World Driving • Select your world &amp; car settings</p>
+      </div>
+
+      <div class="panel-body">
+        <div class="control-group">
+          <label class="group-label">Map</label>
+          <div class="pill-grid" id="map-controls">
+            <button type="button" class="pill-btn active" data-map="osm">Real Area</button>
+            <button type="button" class="pill-btn" data-map="coastal">Coastal Hills</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label class="group-label">Time of Day</label>
+          <div class="pill-grid" id="time-controls">
+            <button type="button" class="pill-btn" data-time="morning">Morning</button>
+            <button type="button" class="pill-btn active" data-time="day">Day</button>
+            <button type="button" class="pill-btn" data-time="evening">Evening</button>
+            <button type="button" class="pill-btn" data-time="night">Night</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label class="group-label">Season</label>
+          <div class="pill-grid" id="season-controls">
+            <button type="button" class="pill-btn active" data-season="summer">Summer</button>
+            <button type="button" class="pill-btn" data-season="winter">Winter</button>
+            <button type="button" class="pill-btn" data-season="autumn">Autumn</button>
+            <button type="button" class="pill-btn" data-season="rainy">Rainy</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label class="group-label">Car Paint</label>
+          <div class="swatch-row" id="color-controls">
+            <button type="button" class="swatch active" data-color="#ff5e1a" style="background:#ff5e1a" title="Sunset Orange"></button>
+            <button type="button" class="swatch" data-color="#1d6ff2" style="background:#1d6ff2" title="Cobalt Blue"></button>
+            <button type="button" class="swatch" data-color="#e11d48" style="background:#e11d48" title="Crimson Red"></button>
+            <button type="button" class="swatch" data-color="#f1f5f9" style="background:#f1f5f9" title="Pearl White"></button>
+            <button type="button" class="swatch" data-color="#1e293b" style="background:#1e293b" title="Stealth Charcoal"></button>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" id="camera-btn" class="action-btn">Cam: Chase (C)</button>
+          <button type="button" id="lights-btn" class="action-btn">Lights: Auto (L)</button>
+        </div>
+
+        <button type="button" id="start-btn" class="start-btn">Start</button>
+
+        <div class="menu-hints">
+          <span>WASD / Arrows: Drive</span> • <span>Drag: 360° Look</span> • <span>H: Horn</span> • <span>M: Mute</span> • <span>C: Camera</span> • <span>L: Lights</span> • <span>R: Reset</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clean Driving View: Exit button & compact Speedometer -->
+  <div id="speed-pill" class="speed-pill hidden"><span id="speed-value">0</span> <small>KM/H</small></div>
+  <button type="button" id="exit-btn" class="exit-btn hidden">Exit</button>
+
+  <!-- Touch Controls (only on coarse-pointer / touch screens while driving) -->
+  <div class="touch-controls hidden" id="touch-controls">
+    <div class="touch-steer">
+      <button type="button" class="touch-btn" data-key="left" aria-label="Steer Left">◀</button>
+      <button type="button" class="touch-btn" data-key="right" aria-label="Steer Right">▶</button>
+    </div>
+    <div class="touch-pedals">
+      <button type="button" class="touch-btn brake" data-key="down" aria-label="Brake or Reverse">BRK</button>
+      <button type="button" class="touch-btn gas" data-key="up" aria-label="Accelerate">GAS</button>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
