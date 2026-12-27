@@ -20,7 +20,9 @@ const playCountEl = document.getElementById('play-count');
 const drivingActions = document.getElementById('driving-actions');
 const speedPill = document.getElementById('speed-pill');
 const speedValueEl = document.getElementById('speed-value');
+const fuelValueEl = document.getElementById('fuel-value');
 const walletValueEl = document.getElementById('wallet-value');
+const menuWalletEl = document.getElementById('menu-wallet');
 const missionPill = document.getElementById('mission-pill');
 const missionPhaseEl = document.getElementById('mission-phase');
 const missionTargetEl = document.getElementById('mission-target');
@@ -60,6 +62,48 @@ const weather = createWeather(scene);
 const env = createEnvironment(scene, world, weather, car, renderer);
 const audio = createAudio();
 const missions = mapMode === 'osm' ? createMissionManager(scene, world.landmarks) : null;
+
+// Garage Upgrades persisted in localStorage
+const UPGRADES_KEY = 'hd3d_upgrades';
+let unlockedUpgrades = {};
+try {
+  unlockedUpgrades = JSON.parse(localStorage.getItem(UPGRADES_KEY) || '{}');
+} catch {
+  unlockedUpgrades = {};
+}
+
+function applyUpgradesToCar() {
+  car.state.hasEngineTune = Boolean(unlockedUpgrades.engine);
+  car.state.hasNitro = Boolean(unlockedUpgrades.nitro);
+  car.state.hasEcoTank = Boolean(unlockedUpgrades.eco);
+  const w = missions ? missions.walletTk : Number(localStorage.getItem('hd3d_wallet_tk') || '0');
+  menuWalletEl.textContent = `৳${w}`;
+  walletValueEl.textContent = `৳${w}`;
+  document.querySelectorAll('#upgrade-controls [data-upgrade]').forEach((btn) => {
+    const key = btn.dataset.upgrade;
+    if (unlockedUpgrades[key]) {
+      btn.classList.add('owned');
+      const names = { engine: 'Engine 280 ✓', nitro: 'Nitro [Shift] ✓', eco: 'Eco Tank 2x ✓' };
+      btn.textContent = names[key];
+    }
+  });
+}
+applyUpgradesToCar();
+
+document.getElementById('upgrade-controls').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-upgrade]');
+  if (!btn) return;
+  const key = btn.dataset.upgrade;
+  const cost = Number(btn.dataset.cost);
+  if (unlockedUpgrades[key]) return;
+  if (missions && missions.spendTk(cost)) {
+    unlockedUpgrades[key] = true;
+    localStorage.setItem(UPGRADES_KEY, JSON.stringify(unlockedUpgrades));
+    audio.init();
+    audio.playCashChime();
+    applyUpgradesToCar();
+  }
+});
 
 let isPlaying = false;
 
@@ -115,6 +159,7 @@ startBtn.addEventListener('click', () => {
 
 exitBtn.addEventListener('click', () => {
   isPlaying = false;
+  applyUpgradesToCar();
   startOverlay.classList.remove('hidden');
   drivingActions.classList.add('hidden');
   speedPill.classList.add('hidden');
@@ -168,6 +213,7 @@ const input = {
   left: false,
   right: false,
   space: false,
+  nitro: false,
 };
 
 const CAMERA_MODES = ['Chase', 'Low', 'Glass'];
@@ -297,11 +343,21 @@ window.addEventListener('keydown', (e) => {
     case 'KeyM':
       audio.setMuted(!audio.isMuted);
       break;
+    case 'ShiftLeft':
+    case 'ShiftRight':
+    case 'KeyN':
+      input.nitro = true;
+      break;
   }
 });
 
 window.addEventListener('keyup', (e) => {
   switch (e.code) {
+    case 'ShiftLeft':
+    case 'ShiftRight':
+    case 'KeyN':
+      input.nitro = false;
+      break;
     case 'KeyW':
     case 'ArrowUp':
       input.up = false;
@@ -488,11 +544,26 @@ function animate(now) {
   env.update(carInfo.position);
   weather.update(dt, carInfo.position, elapsed);
   updateCamera(dt, carInfo.position, carInfo.heading);
+
+  // Refuel at Mishu Filling Station (x: 432, z: -2087)
+  if (mapMode === 'osm' && isPlaying && car.state.fuel < 95) {
+    const distFuel = Math.hypot(carInfo.position.x - 432, carInfo.position.z - -2087);
+    if (distFuel < 18) {
+      if (missions && missions.spendTk(20)) {
+        car.state.fuel = 100;
+        audio.playCashChime();
+      } else if (car.state.fuel < 15) {
+        car.state.fuel = 35; // Emergency free top-up if broke
+      }
+    }
+  }
+
   if (missions && isPlaying) {
-    const mInfo = missions.update(carInfo.position, elapsed, (ev) => {
+    const mInfo = missions.update(carInfo.position, elapsed, dt, (ev) => {
       if (ev === 'picked_up' || ev === 'dropped_off') audio.playCashChime();
     });
-    missionPhaseEl.textContent = mInfo.phase === 'pickup' ? 'PICKUP' : `DROP (+৳${mInfo.rewardTk})`;
+    const bonusStr = mInfo.bonusTimeLeft > 0 ? ` | ${mInfo.bonusTimeLeft}s` : '';
+    missionPhaseEl.textContent = mInfo.phase === 'pickup' ? 'PICKUP' : `DROP (+৳${mInfo.rewardTk}${bonusStr})`;
     missionPhaseEl.classList.toggle('drop', mInfo.phase === 'dropoff');
     missionTargetEl.textContent = mInfo.targetLabel;
     missionDistEl.textContent = `${mInfo.distanceM}m`;
@@ -500,6 +571,8 @@ function animate(now) {
   }
   drawMinimap(carInfo.position, carInfo.heading);
   speedValueEl.textContent = carInfo.speedKmh;
+  fuelValueEl.textContent = `⛽${carInfo.fuel}%`;
+  fuelValueEl.style.color = carInfo.fuel <= 15 ? '#f87171' : '#f8fafc';
 
   renderer.render(scene, camera);
 }

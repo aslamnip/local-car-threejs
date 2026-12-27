@@ -70,6 +70,15 @@
           <button type="button" id="lights-btn" class="action-btn">Lights: Auto (L)</button>
         </div>
 
+        <div class="control-group">
+          <label class="group-label">Garage Upgrades • Wallet: <span id="menu-wallet" class="wallet-tk">৳0</span></label>
+          <div class="upgrade-grid" id="upgrade-controls">
+            <button type="button" class="pill-btn" data-upgrade="engine" data-cost="50">Engine 280 (৳50)</button>
+            <button type="button" class="pill-btn" data-upgrade="nitro" data-cost="80">Nitro [Shift] (৳80)</button>
+            <button type="button" class="pill-btn" data-upgrade="eco" data-cost="40">Eco Tank 2x (৳40)</button>
+          </div>
+        </div>
+
         <button type="button" id="start-btn" class="start-btn">Start</button>
 
         <div class="menu-hints">
@@ -80,7 +89,7 @@
   </div>
 
   <!-- Clean Driving View: Exit, Fullscreen, Camera, Minimap, Mission & Speedometer -->
-  <div id="speed-pill" class="speed-pill hidden"><span id="speed-value">0</span> <small>KM/H</small> • <span id="wallet-value" class="wallet-tk">৳0</span></div>
+  <div id="speed-pill" class="speed-pill hidden"><span id="speed-value">0</span> <small>KM/H</small> • <span id="fuel-value">⛽100%</span> • <span id="wallet-value" class="wallet-tk">৳0</span></div>
   <div id="mission-pill" class="mission-pill hidden">
     <span id="mission-phase" class="mission-badge">PICKUP</span>
     <span id="mission-target">লক্ষিপাশা মোড়</span>

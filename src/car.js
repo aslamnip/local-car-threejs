@@ -294,6 +294,10 @@ export function createCar(scene, options = {}) {
     steerAngle: 0,
     lightsMode: 'auto',
     gripFactor: 1.0,
+    fuel: 100,
+    hasEngineTune: false,
+    hasNitro: false,
+    hasEcoTank: false,
   };
 
   function resetPosition() {
@@ -327,11 +331,19 @@ export function createCar(scene, options = {}) {
   }
 
   function update(dt, input, isDark, obstacles = [], isBlockedByWater = null) {
-    const maxSpeed = 69.45; // 250 KM/H (69.45 * 3.6)
+    const baseMax = state.hasEngineTune ? 77.8 : 69.45; // 250 KM/H -> 280 KM/H with Engine Tune
+    const nitroActive = state.hasNitro && input.nitro && state.fuel > 2;
+    const maxSpeed = state.fuel <= 0 ? 5.5 : nitroActive ? baseMax * 1.15 : baseMax;
     const maxReverse = -18;
-    const accel = 28;
+    const accel = nitroActive ? 42 : 28;
     const brakeForce = 42;
     const drag = 5.2;
+
+    // Drain fuel gradually while driving
+    if (Math.abs(state.speed) > 1.5 && state.fuel > 0) {
+      const drainRate = (state.hasEcoTank ? 0.08 : 0.16) * (nitroActive ? 2.2 : 1.0);
+      state.fuel = Math.max(0, state.fuel - drainRate * dt);
+    }
 
     let isBraking = false;
     if (input.up) {
@@ -462,6 +474,7 @@ export function createCar(scene, options = {}) {
       isReversing: state.speed < -0.5,
       isBraking,
       didCollide,
+      fuel: Math.round(state.fuel),
       position: carRoot.position,
       heading: state.heading,
     };

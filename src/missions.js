@@ -29,6 +29,7 @@ export function createMissionManager(scene, landmarks = []) {
     z: -16,
   };
   let currentReward = 10; // First mission pays 10 Tk
+  let bonusTimeLeft = 45; // Seconds left for +20 Tk speed bonus
 
   // 3D Beacon Ring & Passenger Indicator
   const ringGeo = new THREE.RingGeometry(3.2, 4.4, 28);
@@ -76,7 +77,7 @@ export function createMissionManager(scene, landmarks = []) {
     return phase === 'pickup' ? pickupStop : dropStop;
   }
 
-  function update(carPos, elapsed, onMissionEvent) {
+  function update(carPos, elapsed, dt, onMissionEvent) {
     const target = getActiveTarget();
     beaconRing.position.set(target.x, 0.22, target.z);
     const pulse = 1 + Math.sin(elapsed * 4.5) * 0.1;
@@ -86,18 +87,25 @@ export function createMissionManager(scene, landmarks = []) {
     ringMat.color.setHex(colorHex);
     beamMat.color.setHex(colorHex);
 
+    if (phase === 'dropoff' && bonusTimeLeft > 0) {
+      bonusTimeLeft = Math.max(0, bonusTimeLeft - dt);
+    }
+
     const dist = Math.hypot(carPos.x - target.x, carPos.z - target.z);
     if (dist < 11) {
       if (phase === 'pickup') {
         phase = 'dropoff';
+        const dropDist = Math.hypot(dropStop.x - pickupStop.x, dropStop.z - pickupStop.z);
+        bonusTimeLeft = Math.max(25, Math.round(dropDist * 0.08 + 18));
         if (onMissionEvent) onMissionEvent('picked_up', dropStop.label, currentReward);
       } else {
-        walletTk += currentReward;
+        const speedBonus = bonusTimeLeft > 0 ? 20 : 0;
+        const earned = currentReward + speedBonus;
+        walletTk += earned;
         localStorage.setItem(WALLET_KEY, String(walletTk));
         missionCount++;
-        const earned = currentReward;
         pickNextRandomMission();
-        if (onMissionEvent) onMissionEvent('dropped_off', pickupStop.label, earned);
+        if (onMissionEvent) onMissionEvent('dropped_off', pickupStop.label, earned, speedBonus);
       }
     }
 
@@ -106,6 +114,7 @@ export function createMissionManager(scene, landmarks = []) {
       targetLabel: target.label,
       distanceM: Math.round(dist),
       rewardTk: currentReward,
+      bonusTimeLeft: Math.ceil(bonusTimeLeft),
       walletTk,
       missionCount,
       targetX: target.x,
@@ -113,8 +122,16 @@ export function createMissionManager(scene, landmarks = []) {
     };
   }
 
+  function spendTk(amount) {
+    if (walletTk < amount) return false;
+    walletTk -= amount;
+    localStorage.setItem(WALLET_KEY, String(walletTk));
+    return true;
+  }
+
   return {
     update,
+    spendTk,
     getActiveTarget,
     get walletTk() {
       return walletTk;
