@@ -28,7 +28,98 @@ function snapToRoad(x, z, roadSegments) {
   return { x: bestX, z: bestZ };
 }
 
+function buildRoadGraph(roadSegments) {
+  const nodes = [];
+  const adj = [];
+
+  function getOrAddNode(x, z) {
+    // Merge endpoints within 2.5m so intersections connect cleanly
+    for (let i = 0; i < nodes.length; i++) {
+      if (Math.hypot(nodes[i].x - x, nodes[i].z - z) < 2.5) return i;
+    }
+    const idx = nodes.length;
+    nodes.push({ x, z });
+    adj.push([]);
+    return idx;
+  }
+
+  for (let i = 0; i < roadSegments.length; i++) {
+    const s = roadSegments[i];
+    const a = getOrAddNode(s.x1, s.z1);
+    const b = getOrAddNode(s.x2, s.z2);
+    if (a === b) continue;
+    const w = Math.hypot(nodes[b].x - nodes[a].x, nodes[b].z - nodes[a].z);
+    adj[a].push({ to: b, w });
+    adj[b].push({ to: a, w });
+  }
+
+  function nearestNode(x, z) {
+    let best = 0;
+    let minD = Infinity;
+    for (let i = 0; i < nodes.length; i++) {
+      const d = (nodes[i].x - x) ** 2 + (nodes[i].z - z) ** 2;
+      if (d < minD) {
+        minD = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  function shortestPath(startX, startZ, endX, endZ) {
+    if (nodes.length === 0) return [{ x: endX, z: endZ }];
+    const startIdx = nearestNode(startX, startZ);
+    const endIdx = nearestNode(endX, endZ);
+    if (startIdx === endIdx) return [{ x: endX, z: endZ }];
+
+    const n = nodes.length;
+    const dist = new Float64Array(n).fill(Infinity);
+    const prev = new Int32Array(n).fill(-1);
+    const visited = new Uint8Array(n);
+    dist[startIdx] = 0;
+
+    for (let iter = 0; iter < n; iter++) {
+      let u = -1;
+      let bestD = Infinity;
+      for (let i = 0; i < n; i++) {
+        if (!visited[i] && dist[i] < bestD) {
+          bestD = dist[i];
+          u = i;
+        }
+      }
+      if (u === -1 || u === endIdx) break;
+      visited[u] = 1;
+
+      const edges = adj[u];
+      for (let j = 0; j < edges.length; j++) {
+        const e = edges[j];
+        const alt = dist[u] + e.w;
+        if (alt < dist[e.to]) {
+          dist[e.to] = alt;
+          prev[e.to] = u;
+        }
+      }
+    }
+
+    if (prev[endIdx] === -1) return [{ x: endX, z: endZ }];
+    const path = [];
+    let curr = endIdx;
+    while (curr !== -1) {
+      path.push(nodes[curr]);
+      curr = prev[curr];
+    }
+    path.reverse();
+    path.push({ x: endX, z: endZ });
+    return path;
+  }
+
+  return { shortestPath };
+}
+
 export function createMissionManager(scene, landmarks = [], roadSegments = []) {
+  const roadGraph = buildRoadGraph(roadSegments);
+  let activeRoute = [];
+  let lastRouteUpdate = -10;
   const stops = landmarks
     .filter((lm) => lm.label && lm.type !== 'bridge' && lm.type !== 'roadsign')
     .map((lm) => {
@@ -182,9 +273,25 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
       passengerGroup.position.y = Math.abs(Math.sin(elapsed * 5)) * 0.22;
     }
 
-    // Position 3D guidance arrow above the car pointing straight at target
+    // Recompute shortest road route every 0.6s (fast on ~350 road nodes)
+    if (elapsed - lastRouteUpdate > 0.6 || activeRoute.length === 0) {
+      lastRouteUpdate = elapsed;
+      activeRoute = roadGraph.shortestPath(carPos.x, carPos.z, target.x, target.z);
+    }
+
+    // Pick next road waypoint at least 18m ahead along the route so arrow guides turns smoothly
+    let steerTarget = target;
+    for (let i = 0; i < activeRoute.length; i++) {
+      const wp = activeRoute[i];
+      if (Math.hypot(wp.x - carPos.x, wp.z - carPos.z) > 18) {
+        steerTarget = wp;
+        break;
+      }
+    }
+
+    // Position 3D guidance arrow above the car pointing along the ROAD route
     navArrow.position.set(carPos.x, carPos.y + 2.7 + Math.sin(elapsed * 3) * 0.08, carPos.z);
-    navArrow.rotation.y = Math.atan2(target.x - carPos.x, target.z - carPos.z);
+    navArrow.rotation.y = Math.atan2(steerTarget.x - carPos.x, steerTarget.z - carPos.z);
 
     if (phase === 'dropoff' && bonusTimeLeft > 0) {
       bonusTimeLeft = Math.max(0, bonusTimeLeft - dt);
@@ -219,6 +326,7 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
       missionCount,
       targetX: target.x,
       targetZ: target.z,
+      route: activeRoute,
     };
   }
 
@@ -234,6 +342,7 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
     spendTk,
     setTaxiEnabled,
     getActiveTarget,
+    getActiveRoute: () => activeRoute,
     get taxiEnabled() {
       return taxiEnabled;
     },

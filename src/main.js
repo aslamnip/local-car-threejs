@@ -531,8 +531,20 @@ function drawMinimap(carPos, heading) {
     });
   }
 
-  // Active Pick & Drop Mission Target Pulse on Minimap
+  // Active Pick & Drop GPS Road Route & Target Pulse on Minimap
   if (missions && missions.taxiEnabled) {
+    const route = missions.getActiveRoute();
+    if (route && route.length > 0) {
+      minimapCtx.strokeStyle = '#22c55e';
+      minimapCtx.lineWidth = 3;
+      minimapCtx.beginPath();
+      minimapCtx.moveTo(cx, cy);
+      route.forEach((wp) => {
+        minimapCtx.lineTo(toMapX(wp.x), toMapY(wp.z));
+      });
+      minimapCtx.stroke();
+    }
+
     const t = missions.getActiveTarget();
     minimapCtx.strokeStyle = '#22c55e';
     minimapCtx.lineWidth = 2;
