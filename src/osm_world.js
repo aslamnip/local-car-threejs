@@ -836,6 +836,53 @@ export async function createOsmWorld(scene) {
   ];
   landmarks.forEach((lm) => worldGroup.add(buildLandmarkStructure(lm, obstacles)));
 
+  // Automatically connect any landmark > 22m from a road with a paved access road to its entrance
+  function nearestRoadPoint(x, z) {
+    let minD = Infinity;
+    let bx = x;
+    let bz = z;
+    for (let i = 0; i < roadSegments.length; i++) {
+      const s = roadSegments[i];
+      const vx = s.x2 - s.x1;
+      const vz = s.z2 - s.z1;
+      const wx = x - s.x1;
+      const wz = z - s.z1;
+      const l2 = vx * vx + vz * vz;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, (wx * vx + wz * vz) / l2)) : 0;
+      const px = s.x1 + t * vx;
+      const pz = s.z1 + t * vz;
+      const d = Math.hypot(x - px, z - pz);
+      if (d < minD) {
+        minD = d;
+        bx = px;
+        bz = pz;
+      }
+    }
+    return { dist: minD, x: bx, z: bz };
+  }
+
+  landmarks.forEach((lm) => {
+    if (lm.type === 'bridge' || lm.type === 'roadsign') return;
+    const nr = nearestRoadPoint(lm.x, lm.z);
+    if (nr.dist > 22) {
+      // Stop 13m before the building center so the road ends cleanly at the entrance
+      const dx = lm.x - nr.x;
+      const dz = lm.z - nr.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const endDist = Math.max(6, len - 13);
+      const ex = nr.x + (dx / len) * endDist;
+      const ez = nr.z + (dz / len) * endDist;
+      const spurPts = [
+        { x: nr.x, z: nr.z },
+        { x: ex, z: ez },
+      ];
+      const mesh = createRoadRibbon(spurPts, 5.4, 0.102, localRoadMat, 0.12);
+      if (mesh) worldGroup.add(mesh);
+      roadSegments.push({ x1: nr.x, z1: nr.z, x2: ex, z2: ez });
+      minimapRoads.push({ pts: spurPts, isTrunk: false });
+    }
+  });
+
   // Boundary Walls with Open Drive-In Gates (kept cleanly clear of the main road at z = -21)
   worldGroup.add(buildCompoundWall(-13, 8, 46, 34, 'north', obstacles));      // Jamina School Compound
   worldGroup.add(buildCompoundWall(-32, -335, 38, 30, 'west', obstacles));    // Sikdar Bari Govt School Compound
