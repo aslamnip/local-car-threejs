@@ -97,11 +97,11 @@ export function createAudio() {
     midOsc.frequency.setTargetAtTime(baseFreq * 2.0, now, 0.08);
     engineFilter.frequency.setTargetAtTime(125 + rpmFactor * 180 + (isAccelerating ? 45 : 0), now, 0.09);
 
-    const targetVol = 0.028 + rpmFactor * 0.034 + (isAccelerating ? 0.012 : 0);
+    const targetVol = 0.07 + rpmFactor * 0.08 + (isAccelerating ? 0.025 : 0);
     engineGain.gain.setTargetAtTime(targetVol, now, 0.09);
 
     if (rainGain) {
-      const targetRain = season === 'rainy' ? 0.038 : 0;
+      const targetRain = season === 'rainy' ? 0.065 : 0;
       rainGain.gain.setTargetAtTime(targetRain, now, 0.25);
     }
 
@@ -120,7 +120,7 @@ export function createAudio() {
     filter.Q.value = 3.5;
     const gain = ctx.createGain();
     const now = ctx.currentTime;
-    gain.gain.setValueAtTime(0.022, now);
+    gain.gain.setValueAtTime(0.04, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
 
     src.connect(filter);
@@ -139,8 +139,8 @@ export function createAudio() {
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, now);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.07, now + 0.02);
-      gain.gain.setValueAtTime(0.07, now + 0.18);
+      gain.gain.linearRampToValueAtTime(0.12, now + 0.02);
+      gain.gain.setValueAtTime(0.12, now + 0.18);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
 
       const filter = ctx.createBiquadFilter();
@@ -164,7 +164,7 @@ export function createAudio() {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now + idx * 0.08);
       gain.gain.setValueAtTime(0.001, now + idx * 0.08);
-      gain.gain.linearRampToValueAtTime(0.09, now + idx * 0.08 + 0.02);
+      gain.gain.linearRampToValueAtTime(0.14, now + idx * 0.08 + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.28);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -185,7 +185,7 @@ export function createAudio() {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(100, now);
     osc.frequency.exponentialRampToValueAtTime(30, now + 0.18);
-    gain.gain.setValueAtTime(0.2, now);
+    gain.gain.setValueAtTime(0.28, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
     osc.connect(gain);
     gain.connect(ctx.destination);
