@@ -749,7 +749,7 @@ export async function createOsmWorld(scene) {
 
   // Blue Ponds (neatly centered clear of road asphalt)
   const ponds = [
-    { x: -27, z: 14, w: 12, d: 9, paved: true },    // Small pond inside Jamina School boundary
+    { x: -20, z: 14, w: 11, d: 9, paved: true },    // Small pond inside Jamina School boundary
     { x: -22, z: 58, w: 24, d: 20, paved: false },  // Pond on the LEFT (east) side of Hasnaina Mosque road
     { x: 102, z: -220, w: 14, d: 12, paved: true }, // Noya Sikdar Bari central pond
     { x: -34, z: -258, w: 26, d: 20, paved: true }, // Large paved pond in front of Boro Sikdar Bari & Mosque
@@ -883,8 +883,8 @@ export async function createOsmWorld(scene) {
     }
   });
 
-  // Boundary Walls with Open Drive-In Gates (kept cleanly clear of the main road at z = -21)
-  worldGroup.add(buildCompoundWall(-13, 8, 46, 34, 'north', obstacles));      // Jamina School Compound
+  // Boundary Walls with Open Drive-In Gates (aligned directly with connecting roads)
+  worldGroup.add(buildCompoundWall(-5, 8, 46, 34, 'north', obstacles));      // Jamina School Compound (north gate at x=-5, z=-9)
   worldGroup.add(buildCompoundWall(-32, -335, 38, 30, 'west', obstacles));    // Sikdar Bari Govt School Compound
   worldGroup.add(buildCompoundWall(-16, 114, 34, 24, 'north', obstacles));    // Hasnaina Madrasa Compound
   worldGroup.add(buildCompoundWall(-608, -58, 36, 26, 'south', obstacles));   // Atakathi Govt Primary School Compound
