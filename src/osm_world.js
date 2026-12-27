@@ -555,6 +555,28 @@ function buildLandmarkStructure(item, obstacles) {
     sign.position.set(0, 11.4, 0);
     group.add(sign);
     obstacles.push({ x: item.x, z: item.z, radius: 13.0 });
+  } else if (item.type === 'bridge') {
+    // Canal water running beneath the bridge + concrete bridge railings on both sides
+    const rotY = item.rotationY || 0;
+    group.rotation.y = rotY;
+    const canal = new THREE.Mesh(
+      new THREE.BoxGeometry(110, 0.08, 22),
+      new THREE.MeshPhysicalMaterial({ color: 0x0284c7, roughness: 0.1, clearcoat: 0.9 })
+    );
+    canal.position.set(0, 0.04, 0);
+    group.add(canal);
+
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
+    [-8.5, 8.5].forEach((rx) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.3, 46), railMat);
+      rail.position.set(rx, 0.7, 0);
+      rail.castShadow = true;
+      group.add(rail);
+    });
+
+    const sign = createSignboardSprite(item.label, '#0369a1', '#e0f2fe');
+    sign.position.set(0, 6.5, 0);
+    group.add(sign);
   }
 
   return group;
@@ -774,10 +796,37 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'দোকান', x: -658, z: -22, color: '#f97316' },
     { type: 'school', floors: 1, label: 'আতাকাঠি সরকারি প্রাথমিক বিদ্যালয়', x: -608, z: -58, color: '#3b82f6' },
     { type: 'madrasa', label: 'MTW Atakathi Water Grid', x: -465, z: -22, color: '#0ea5e9' },
+    // Start-point Pillar Signboard: লক্ষিপাশা - পাদ্রিশীবপুর রোড
+    { type: 'roadsign', label: 'লক্ষিপাশা - পাদ্রিশীবপুর রোড', x: 618, z: 66, color: '#facc15' },
     // Eastern area toward Bighai River: Varpasha Union Porishod & neighbors
     { type: 'union', label: 'ভারপাশা ইউনিয়ন পরিষদ (Varpasha Union Porishod)', x: 770, z: 185, color: '#be123c' },
     { type: 'mosque', label: 'খাঁন বাড়ি জামে মসজিদ', x: 698, z: 385, color: '#10b981' },
     { type: 'madrasa', label: 'MTW Lokhipasa 1 Piped Water', x: 845, z: 365, color: '#0ea5e9' },
+    // Varpasha Bottola & North N8 Landmarks (from Google Maps)
+    { type: 'shop', label: 'ভরপাশা বটতলা', x: 522, z: -1855, color: '#f97316' },
+    { type: 'shop', label: 'রয়্যাল এন্টারপ্রাইজ (RFC)', x: 524, z: -1800, color: '#f97316' },
+    { type: 'shop', label: 'মিশু ফিলিং স্টেশন', x: 432, z: -2087, color: '#3b82f6' },
+    { type: 'mosque', label: 'তালুকদার বাড়ি জামে মসজিদ, ভরপাশা', x: 780, z: -1830, color: '#10b981' },
+    { type: 'school', floors: 1, label: 'দক্ষিণ ভরপাশা সরকারি প্রাথমিক বিদ্যালয়', x: 190, z: -1780, color: '#3b82f6' },
+    { type: 'mosque', label: 'বিশ্বাস বাড়ি নতুন মসজিদ', x: 240, z: -2520, color: '#10b981' },
+    { type: 'mosque', label: 'এ বি তালুকদার জামে মসজিদ', x: 880, z: -2380, color: '#10b981' },
+    // Bakerganj Area Landmarks & Canal Bridge
+    { type: 'roadsign', label: 'সঙ্গীতা', x: 145, z: -3180, color: '#facc15' },
+    { type: 'shop', label: 'বাকেরগঞ্জ সুপার মার্কেট', x: 28, z: -3320, color: '#3b82f6' },
+    { type: 'shop', label: 'সুন্দরবন কুরিয়ার সার্ভিস, বাকেরগঞ্জ', x: -165, z: -3580, color: '#f97316' },
+    { type: 'mosque', label: 'বাকেরগঞ্জ মডেল মসজিদ', x: -680, z: -3580, color: '#10b981' },
+    { type: 'madrasa', label: 'বাকেরগঞ্জ উপজেলা স্বাস্থ্য কমপ্লেক্স', x: 80, z: -3750, color: '#ef4444' },
+    { type: 'shop', label: 'সাহেবগঞ্জ খেয়াঘাট', x: 220, z: -3620, color: '#0ea5e9' },
+    { type: 'shop', label: 'বাকেরগঞ্জ স্ট্যান্ড', x: -355, z: -3815, color: '#f97316' },
+    {
+      type: 'bridge',
+      label: 'বাকেরগঞ্জ ক্যানেল ব্রিজ',
+      x: -347,
+      z: -3868,
+      rotationY: Math.atan2(-27, -38.7),
+      color: '#0ea5e9',
+    },
+    { type: 'school', floors: 2, label: 'সরকারি বাকেরগঞ্জ কলেজ (Govt. Bakerganj College)', x: -325, z: -3965, color: '#ec4899' },
   ];
   landmarks.forEach((lm) => worldGroup.add(buildLandmarkStructure(lm, obstacles)));
 

@@ -17,6 +17,8 @@ const fullscreenBtn = document.getElementById('fullscreen-btn');
 const drivingActions = document.getElementById('driving-actions');
 const speedPill = document.getElementById('speed-pill');
 const speedValueEl = document.getElementById('speed-value');
+const minimapCanvas = document.getElementById('minimap-canvas');
+const minimapCtx = minimapCanvas.getContext('2d');
 const touchControls = document.getElementById('touch-controls');
 
 const renderer = new THREE.WebGLRenderer({
@@ -58,6 +60,7 @@ startBtn.addEventListener('click', () => {
   startOverlay.classList.add('hidden');
   drivingActions.classList.remove('hidden');
   speedPill.classList.remove('hidden');
+  if (mapMode === 'osm') minimapCanvas.classList.remove('hidden');
   touchControls.classList.remove('hidden');
 });
 
@@ -66,6 +69,7 @@ exitBtn.addEventListener('click', () => {
   startOverlay.classList.remove('hidden');
   drivingActions.classList.add('hidden');
   speedPill.classList.add('hidden');
+  minimapCanvas.classList.add('hidden');
   touchControls.classList.add('hidden');
   Object.keys(input).forEach((k) => {
     input[k] = false;
@@ -325,6 +329,76 @@ function updateCamera(dt, carPos, heading) {
   camera.lookAt(camLookAt);
 }
 
+function drawMinimap(carPos, heading) {
+  if (mapMode !== 'osm' || !isPlaying) return;
+  const w = minimapCanvas.width;
+  const h = minimapCanvas.height;
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  const scale = 0.08;
+
+  minimapCtx.clearRect(0, 0, w, h);
+
+  const toMapX = (wx) => cx + (wx - carPos.x) * scale;
+  const toMapY = (wz) => cy + (wz - carPos.z) * scale;
+
+  minimapCtx.strokeStyle = '#38bdf8';
+  minimapCtx.lineWidth = 4;
+  world.minimapRivers.forEach((pts) => {
+    minimapCtx.beginPath();
+    pts.forEach((p, idx) => {
+      if (idx === 0) minimapCtx.moveTo(toMapX(p.x), toMapY(p.z));
+      else minimapCtx.lineTo(toMapX(p.x), toMapY(p.z));
+    });
+    minimapCtx.stroke();
+  });
+
+  if (world.minimapPonds) {
+    minimapCtx.fillStyle = '#0284c7';
+    world.minimapPonds.forEach((p) => {
+      minimapCtx.fillRect(
+        toMapX(p.x - p.w * 0.5),
+        toMapY(p.z - p.d * 0.5),
+        Math.max(3, p.w * scale),
+        Math.max(3, p.d * scale)
+      );
+    });
+  }
+
+  world.minimapRoads.forEach(({ pts, isTrunk }) => {
+    minimapCtx.strokeStyle = isTrunk ? '#fbbf24' : '#cbd5e1';
+    minimapCtx.lineWidth = isTrunk ? 2.5 : 1.3;
+    minimapCtx.beginPath();
+    pts.forEach((p, idx) => {
+      if (idx === 0) minimapCtx.moveTo(toMapX(p.x), toMapY(p.z));
+      else minimapCtx.lineTo(toMapX(p.x), toMapY(p.z));
+    });
+    minimapCtx.stroke();
+  });
+
+  if (world.landmarks) {
+    world.landmarks.forEach((lm) => {
+      minimapCtx.fillStyle = lm.color || '#ffffff';
+      minimapCtx.beginPath();
+      minimapCtx.arc(toMapX(lm.x), toMapY(lm.z), 2.8, 0, Math.PI * 2);
+      minimapCtx.fill();
+    });
+  }
+
+  minimapCtx.save();
+  minimapCtx.translate(cx, cy);
+  minimapCtx.rotate(-heading + Math.PI);
+  minimapCtx.fillStyle = '#ff6b2b';
+  minimapCtx.beginPath();
+  minimapCtx.moveTo(0, -6);
+  minimapCtx.lineTo(4.5, 5);
+  minimapCtx.lineTo(0, 2.5);
+  minimapCtx.lineTo(-4.5, 5);
+  minimapCtx.closePath();
+  minimapCtx.fill();
+  minimapCtx.restore();
+}
+
 let lastTime = performance.now();
 let elapsed = 0;
 
@@ -343,6 +417,7 @@ function animate(now) {
   env.update(carInfo.position);
   weather.update(dt, carInfo.position, elapsed);
   updateCamera(dt, carInfo.position, carInfo.heading);
+  drawMinimap(carInfo.position, carInfo.heading);
   speedValueEl.textContent = carInfo.speedKmh;
 
   renderer.render(scene, camera);

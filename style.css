@@ -268,6 +268,21 @@ body {
   border-color: transparent;
 }
 
+.minimap {
+  position: fixed;
+  top: 62px;
+  right: 16px;
+  width: 136px;
+  height: 136px;
+  border-radius: 14px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  pointer-events: none;
+  z-index: 22;
+}
+
 /* Touch Controls (only on actual touch devices / narrow screens) */
 .touch-controls {
   display: none;

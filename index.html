@@ -78,12 +78,13 @@
     </div>
   </div>
 
-  <!-- Clean Driving View: Exit, Fullscreen & compact Speedometer -->
+  <!-- Clean Driving View: Exit, Fullscreen, Minimap & compact Speedometer -->
   <div id="speed-pill" class="speed-pill hidden"><span id="speed-value">0</span> <small>KM/H</small></div>
   <div class="top-right-actions hidden" id="driving-actions">
     <button type="button" id="fullscreen-btn" class="hud-action-btn" title="Fullscreen Landscape">⛶ Full</button>
     <button type="button" id="exit-btn" class="exit-btn">Exit</button>
   </div>
+  <canvas id="minimap-canvas" width="136" height="136" class="minimap hidden" aria-label="Area road minimap"></canvas>
 
   <!-- Touch Controls (only on coarse-pointer / touch screens while driving) -->
   <div class="touch-controls hidden" id="touch-controls">
