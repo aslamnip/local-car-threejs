@@ -1093,8 +1093,56 @@ export async function createOsmWorld(scene) {
   const grassMat = new THREE.MeshStandardMaterial({ color: 0x4d8c3f });
   const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0 });
 
+  // Faceless Pedestrians (Villagers in Lungi+Shirt, Girls in Pink+Blue, Boys in White+Blue)
+  const peopleList = [];
+  const headGeo = new THREE.SphereGeometry(0.18, 10, 8);
+  const torsoGeo = new THREE.BoxGeometry(0.42, 0.56, 0.24);
+  const lowerGeo = new THREE.BoxGeometry(0.38, 0.68, 0.24);
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xd69e72, roughness: 0.85 });
+
+  function spawnPerson(x, z, topColor, bottomColor) {
+    const g = new THREE.Group();
+    const lower = new THREE.Mesh(lowerGeo, new THREE.MeshStandardMaterial({ color: bottomColor, roughness: 0.85 }));
+    lower.position.y = 0.34;
+    const torso = new THREE.Mesh(torsoGeo, new THREE.MeshStandardMaterial({ color: topColor, roughness: 0.8 }));
+    torso.position.y = 0.9;
+    const head = new THREE.Mesh(headGeo, skinMat);
+    head.position.y = 1.38; // Smooth faceless head
+    g.add(lower, torso, head);
+    g.position.set(x, 0, z);
+    worldGroup.add(g);
+    peopleList.push({ mesh: g, phase: Math.random() * Math.PI * 2 });
+  }
+
+  // School & College Students (Girls: Pink & Blue, Boys: White & Blue)
+  const studentSpots = [
+    { x: -10, z: -14 }, { x: -16, z: -15 }, { x: -4, z: -13 }, { x: 4, z: -15 },
+    { x: -58, z: -334 }, { x: -60, z: -338 }, { x: -330, z: -3950 }, { x: -338, z: -3955 },
+    { x: 646, z: -155 }, { x: -608, z: -34 },
+  ];
+  studentSpots.forEach((sp, idx) => {
+    const isGirl = idx % 2 === 0;
+    spawnPerson(sp.x, sp.z, isGirl ? 0xf472b6 : 0xf8fafc, isGirl ? 0x1d4ed8 : 0x1e3a8a);
+  });
+
+  // Roadside Villagers (Random Lungi & Shirt)
+  const villagerSpots = [
+    { x: 642, z: 48 }, { x: 644, z: 64 }, { x: 622, z: 98 }, { x: 648, z: 145 },
+    { x: 480, z: -1840 }, { x: 515, z: -1860 }, { x: -345, z: -3825 }, { x: 32, z: -584 },
+    { x: 85, z: -215 }, { x: -62, z: -252 }, { x: -632, z: -25 }, { x: 760, z: 205 },
+  ];
+  const shirtColors = [0xfef08a, 0x93c5fd, 0xfca5a5, 0xf8fafc, 0x86efac];
+  const lungiColors = [0x1e3a8a, 0x7f1d1d, 0x065f46, 0x581c87, 0x334155];
+  villagerSpots.forEach((vp, idx) => {
+    spawnPerson(vp.x, vp.z, shirtColors[idx % shirtColors.length], lungiColors[idx % lungiColors.length]);
+  });
+
   function updateWorld(dt, elapsed) {
     windUniforms.uTime.value = elapsed;
+    peopleList.forEach((p) => {
+      p.mesh.position.y = Math.abs(Math.sin(elapsed * 2.5 + p.phase)) * 0.06;
+      p.mesh.rotation.y = Math.sin(elapsed * 0.8 + p.phase) * 0.35;
+    });
   }
 
   function isBlockedByWater(x, z) {
