@@ -2,18 +2,47 @@ import * as THREE from 'three';
 
 const WALLET_KEY = 'hd3d_wallet_tk';
 
-export function createMissionManager(scene, landmarks = []) {
+function snapToRoad(x, z, roadSegments) {
+  if (!roadSegments || roadSegments.length === 0) return { x, z };
+  let bestX = x;
+  let bestZ = z;
+  let minD = Infinity;
+  for (let i = 0; i < roadSegments.length; i++) {
+    const s = roadSegments[i];
+    const vx = s.x2 - s.x1;
+    const vz = s.z2 - s.z1;
+    const wx = x - s.x1;
+    const wz = z - s.z1;
+    const lenSq = vx * vx + vz * vz;
+    let t = lenSq > 0 ? (wx * vx + wz * vz) / lenSq : 0;
+    t = Math.max(0, Math.min(1, t));
+    const px = s.x1 + t * vx;
+    const pz = s.z1 + t * vz;
+    const d = Math.hypot(x - px, z - pz);
+    if (d < minD) {
+      minD = d;
+      bestX = px;
+      bestZ = pz;
+    }
+  }
+  return { x: bestX, z: bestZ };
+}
+
+export function createMissionManager(scene, landmarks = [], roadSegments = []) {
   const stops = landmarks
     .filter((lm) => lm.label && lm.type !== 'bridge')
-    .map((lm) => ({
-      label: lm.label,
-      x: lm.x,
-      z: lm.z,
-    }));
+    .map((lm) => {
+      const snapped = snapToRoad(lm.x, lm.z, roadSegments);
+      return {
+        label: lm.label,
+        x: snapped.x,
+        z: snapped.z,
+      };
+    });
 
   const startStop = {
     label: 'লক্ষিপাশা মোড় (Start)',
-    x: 618,
+    x: 626,
     z: 56,
   };
 
@@ -21,10 +50,11 @@ export function createMissionManager(scene, landmarks = []) {
   let missionCount = 0;
   let phase = 'pickup'; // 'pickup' | 'dropoff'
   let pickupStop = startStop;
+  const jaminaSnapped = snapToRoad(-5, -21, roadSegments);
   let dropStop = stops.find((s) => s.label.includes('জামিনা')) || {
     label: 'জামিনা মোহাম্মাদ মাধ্যমিক বিদ্যালয়',
-    x: -5,
-    z: -16,
+    x: jaminaSnapped.x,
+    z: jaminaSnapped.z,
   };
   let currentReward = 10;
   let bonusTimeLeft = 45;

@@ -1093,73 +1093,98 @@ export async function createOsmWorld(scene) {
   const grassMat = new THREE.MeshStandardMaterial({ color: 0x4d8c3f });
   const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0 });
 
-  // Faceless Pedestrians (Villagers in Lungi+Shirt, Girls in Pink+Blue, Boys in White+Blue)
+  // Faceless Pedestrians walking PARALLEL along road shoulders across the whole map
   const peopleList = [];
   const headGeo = new THREE.SphereGeometry(0.18, 10, 8);
   const torsoGeo = new THREE.BoxGeometry(0.42, 0.56, 0.24);
   const lowerGeo = new THREE.BoxGeometry(0.38, 0.68, 0.24);
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xd69e72, roughness: 0.85 });
 
-  function spawnPerson(x, z, topColor, bottomColor) {
+  function spawnRoadWalker(seg, tPos, side, topColor, bottomColor, shoulderDist = 5.4) {
+    const segLen = Math.hypot(seg.x2 - seg.x1, seg.z2 - seg.z1);
+    if (segLen < 12) return;
+    const dx = (seg.x2 - seg.x1) / segLen;
+    const dz = (seg.z2 - seg.z1) / segLen;
+    const px = -dz;
+    const pz = dx;
+
+    const baseX = seg.x1 + dx * (segLen * tPos) + px * side * shoulderDist;
+    const baseZ = seg.z1 + dz * (segLen * tPos) + pz * side * shoulderDist;
+
     const g = new THREE.Group();
     const lower = new THREE.Mesh(lowerGeo, new THREE.MeshStandardMaterial({ color: bottomColor, roughness: 0.85 }));
     lower.position.y = 0.34;
     const torso = new THREE.Mesh(torsoGeo, new THREE.MeshStandardMaterial({ color: topColor, roughness: 0.8 }));
     torso.position.y = 0.9;
     const head = new THREE.Mesh(headGeo, skinMat);
-    head.position.y = 1.38; // Smooth faceless head
+    head.position.y = 1.38;
     g.add(lower, torso, head);
-    g.position.set(x, 0, z);
+    g.position.set(baseX, 0, baseZ);
     worldGroup.add(g);
+
     peopleList.push({
       mesh: g,
-      baseX: x,
-      baseZ: z,
-      walkAxis: Math.random() > 0.5 ? 'x' : 'z',
-      walkDir: Math.random() > 0.5 ? 1 : -1,
+      baseX,
+      baseZ,
+      dx,
+      dz,
+      walkDir: side > 0 ? 1 : -1,
       walkOffset: 0,
+      maxWalk: Math.min(8, segLen * 0.28),
       phase: Math.random() * Math.PI * 2,
     });
   }
 
-  // School & College Students (Girls: Pink & Blue, Boys: White & Blue)
-  const studentSpots = [
-    { x: -10, z: -14 }, { x: -16, z: -15 }, { x: -4, z: -13 }, { x: 4, z: -15 },
-    { x: -58, z: -334 }, { x: -60, z: -338 }, { x: -330, z: -3950 }, { x: -338, z: -3955 },
-    { x: 646, z: -155 }, { x: -608, z: -34 },
-  ];
-  studentSpots.forEach((sp, idx) => {
-    const isGirl = idx % 2 === 0;
-    spawnPerson(sp.x, sp.z, isGirl ? 0xf472b6 : 0xf8fafc, isGirl ? 0x1d4ed8 : 0x1e3a8a);
-  });
-
-  // Roadside Villagers (Random Lungi & Shirt)
-  const villagerSpots = [
-    { x: 642, z: 48 }, { x: 644, z: 64 }, { x: 622, z: 98 }, { x: 648, z: 145 },
-    { x: 480, z: -1840 }, { x: 515, z: -1860 }, { x: -345, z: -3825 }, { x: 32, z: -584 },
-    { x: 85, z: -215 }, { x: -62, z: -252 }, { x: -632, z: -25 }, { x: 760, z: 205 },
-  ];
   const shirtColors = [0xfef08a, 0x93c5fd, 0xfca5a5, 0xf8fafc, 0x86efac];
   const lungiColors = [0x1e3a8a, 0x7f1d1d, 0x065f46, 0x581c87, 0x334155];
-  villagerSpots.forEach((vp, idx) => {
-    spawnPerson(vp.x, vp.z, shirtColors[idx % shirtColors.length], lungiColors[idx % lungiColors.length]);
-  });
+
+  // Distribute ~70 walkers along road shoulders across the map
+  let spawnedWalkers = 0;
+  for (let i = 0; i < roadSegments.length && spawnedWalkers < 70; i++) {
+    const seg = roadSegments[i];
+    const segLen = Math.hypot(seg.x2 - seg.x1, seg.z2 - seg.z1);
+    if (segLen < 18) continue;
+
+    // Near schools/colleges -> spawn students (Girls Pink+Blue, Boys White+Blue)
+    const nearSchool =
+      Math.hypot(seg.x1 + 5, seg.z1 + 21) < 90 ||
+      Math.hypot(seg.x1 + 60, seg.z1 + 335) < 80 ||
+      Math.hypot(seg.x1 + 330, seg.z1 + 3950) < 120 ||
+      Math.hypot(seg.x1 - 650, seg.z1 + 155) < 90;
+
+    if (!nearSchool && i % 3 !== 0) continue;
+
+    const side = i % 2 === 0 ? 1 : -1;
+    const isHighway = seg.x1 > 400 && seg.x2 > 400 && Math.abs(seg.z2 - seg.z1) > Math.abs(seg.x2 - seg.x1);
+    const shoulderDist = isHighway ? 8.8 : 5.2;
+
+    if (nearSchool) {
+      const isGirl = spawnedWalkers % 2 === 0;
+      spawnRoadWalker(seg, 0.5, side, isGirl ? 0xf472b6 : 0xf8fafc, isGirl ? 0x1d4ed8 : 0x1e3a8a, shoulderDist);
+    } else {
+      spawnRoadWalker(
+        seg,
+        0.35 + (i % 3) * 0.15,
+        side,
+        shirtColors[spawnedWalkers % shirtColors.length],
+        lungiColors[spawnedWalkers % lungiColors.length],
+        shoulderDist
+      );
+    }
+    spawnedWalkers++;
+  }
 
   function updateWorld(dt, elapsed) {
     windUniforms.uTime.value = elapsed;
     peopleList.forEach((p) => {
-      // Slow casual walking patrol (zero CPU load for 22 pedestrians)
+      // Walk strictly PARALLEL to the road shoulder
       p.walkOffset += p.walkDir * 1.15 * dt;
-      if (Math.abs(p.walkOffset) > 5.0) {
+      if (Math.abs(p.walkOffset) > p.maxWalk) {
         p.walkDir *= -1;
       }
-      if (p.walkAxis === 'x') {
-        p.mesh.position.x = p.baseX + p.walkOffset;
-        p.mesh.rotation.y = p.walkDir > 0 ? Math.PI / 2 : -Math.PI / 2;
-      } else {
-        p.mesh.position.z = p.baseZ + p.walkOffset;
-        p.mesh.rotation.y = p.walkDir > 0 ? 0 : Math.PI;
-      }
+      p.mesh.position.x = p.baseX + p.dx * p.walkOffset;
+      p.mesh.position.z = p.baseZ + p.dz * p.walkOffset;
+      p.mesh.rotation.y = Math.atan2(p.dx * p.walkDir, p.dz * p.walkDir);
       p.mesh.position.y = Math.abs(Math.sin(elapsed * 4.5 + p.phase)) * 0.06;
     });
   }
@@ -1179,6 +1204,7 @@ export async function createOsmWorld(scene) {
     bulbMat,
     windUniforms,
     obstacles,
+    roadSegments,
     isBlockedByWater,
     spawnPoint,
     minimapRoads,

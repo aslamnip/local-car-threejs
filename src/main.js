@@ -62,7 +62,7 @@ const car = createCar(
 const weather = createWeather(scene);
 const env = createEnvironment(scene, world, weather, car, renderer);
 const audio = createAudio();
-const missions = mapMode === 'osm' ? createMissionManager(scene, world.landmarks) : null;
+const missions = mapMode === 'osm' ? createMissionManager(scene, world.landmarks, world.roadSegments) : null;
 
 // Garage Upgrades persisted in localStorage
 const UPGRADES_KEY = 'hd3d_upgrades';
