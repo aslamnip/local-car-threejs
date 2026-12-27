@@ -138,6 +138,20 @@ export function createCar(scene, options = {}) {
   const bodyMesh = createSportsCarBody(bodyMat, glassMat, trimMat);
   chassis.add(bodyMesh);
 
+  // Cockpit Dashboard & Steering Wheel (visible in Inside / First-Person view)
+  const dashMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 });
+  const dashboard = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.24, 0.45), dashMat);
+  dashboard.position.set(0, 0.86, 0.48);
+  chassis.add(dashboard);
+
+  const steeringWheel = new THREE.Mesh(
+    new THREE.TorusGeometry(0.16, 0.025, 8, 20),
+    new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.4 })
+  );
+  steeringWheel.position.set(0, 0.94, 0.26);
+  steeringWheel.rotation.x = -0.35;
+  chassis.add(steeringWheel);
+
   // Sleek LED Headlights + Full-Width LED Taillight Bar
   [-0.72, 0.72].forEach((x) => {
     const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.1), headlightMat);
@@ -365,6 +379,7 @@ export function createCar(scene, options = {}) {
     frontSteerPivots.forEach((p) => {
       p.rotation.y = state.steerAngle * 0.7;
     });
+    steeringWheel.rotation.z = -state.steerAngle * 2.2;
 
     const headlightsOn = state.lightsMode === 'on' || (state.lightsMode === 'auto' && isDark);
     const targetBeam = headlightsOn ? 55 : 0;

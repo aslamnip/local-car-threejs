@@ -1,7 +1,7 @@
 export function createAudio() {
   let ctx = null;
-  let engineOsc1 = null;
-  let engineOsc2 = null;
+  let subOsc = null;
+  let midOsc = null;
   let engineFilter = null;
   let engineGain = null;
   let noiseBuffer = null;
@@ -31,30 +31,35 @@ export function createAudio() {
     ctx = new AudioCtx();
     noiseBuffer = createNoiseBuffer(ctx);
 
-    // Smooth dual-oscillator car engine
-    engineOsc1 = ctx.createOscillator();
-    engineOsc2 = ctx.createOscillator();
-    engineOsc1.type = 'sawtooth';
-    engineOsc2.type = 'triangle';
-    engineOsc1.frequency.value = 52;
-    engineOsc2.frequency.value = 104;
+    // Deep, warm supercar V8 rumble (sine sub-bass + soft triangle harmonics, heavy low-pass)
+    subOsc = ctx.createOscillator();
+    midOsc = ctx.createOscillator();
+    subOsc.type = 'sine';
+    midOsc.type = 'triangle';
+    subOsc.frequency.value = 38;
+    midOsc.frequency.value = 76;
+
+    const midGain = ctx.createGain();
+    midGain.gain.value = 0.38;
 
     engineFilter = ctx.createBiquadFilter();
     engineFilter.type = 'lowpass';
-    engineFilter.frequency.value = 260;
+    engineFilter.frequency.value = 160;
+    engineFilter.Q.value = 1.2;
 
     engineGain = ctx.createGain();
     engineGain.gain.value = 0.0;
 
-    engineOsc1.connect(engineFilter);
-    engineOsc2.connect(engineFilter);
+    subOsc.connect(engineFilter);
+    midOsc.connect(midGain);
+    midGain.connect(engineFilter);
     engineFilter.connect(engineGain);
     engineGain.connect(ctx.destination);
 
-    engineOsc1.start();
-    engineOsc2.start();
+    subOsc.start();
+    midOsc.start();
 
-    // Ambient rain loop (muted unless Rainy season is active)
+    // Ambient rain loop (preserved as requested)
     rainSource = ctx.createBufferSource();
     rainSource.buffer = noiseBuffer;
     rainSource.loop = true;
@@ -83,23 +88,25 @@ export function createAudio() {
     }
 
     const now = ctx.currentTime;
-    const normSpeed = Math.min(1, speedKmh / 160);
-    const baseFreq = 48 + normSpeed * 125 + (isAccelerating ? 12 : 0);
+    // Simulated 6-speed gear RPM curve so pitch rises & drops smoothly like a real supercar
+    const gearSpeed = (speedKmh % 34) / 34;
+    const gearIndex = Math.min(5, Math.floor(speedKmh / 34));
+    const rpmFactor = speedKmh < 3 ? 0.05 : 0.28 + gearSpeed * 0.62 + gearIndex * 0.06;
 
-    engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.06);
-    engineOsc2.frequency.setTargetAtTime(baseFreq * 2.02, now, 0.06);
-    engineFilter.frequency.setTargetAtTime(220 + normSpeed * 750 + (isAccelerating ? 180 : 0), now, 0.08);
+    const baseFreq = 36 + rpmFactor * 68 + (isAccelerating ? 8 : 0);
+    subOsc.frequency.setTargetAtTime(baseFreq, now, 0.07);
+    midOsc.frequency.setTargetAtTime(baseFreq * 1.98, now, 0.07);
+    engineFilter.frequency.setTargetAtTime(140 + rpmFactor * 260 + (isAccelerating ? 75 : 0), now, 0.08);
 
-    const targetVol = 0.045 + normSpeed * 0.065 + (isAccelerating ? 0.02 : 0);
+    const targetVol = 0.032 + rpmFactor * 0.042 + (isAccelerating ? 0.015 : 0);
     engineGain.gain.setTargetAtTime(targetVol, now, 0.08);
 
     if (rainGain) {
-      const targetRain = season === 'rainy' ? 0.035 : 0;
+      const targetRain = season === 'rainy' ? 0.038 : 0;
       rainGain.gain.setTargetAtTime(targetRain, now, 0.25);
     }
 
-    // Subtle brake/tire screech at speed
-    if (isBraking && speedKmh > 35 && Math.random() < 0.28) {
+    if (isBraking && speedKmh > 35 && Math.random() < 0.25) {
       playBrakeTick();
     }
   }
@@ -110,11 +117,11 @@ export function createAudio() {
     src.buffer = noiseBuffer;
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = 1850;
+    filter.frequency.value = 1700;
     filter.Q.value = 4.0;
     const gain = ctx.createGain();
     const now = ctx.currentTime;
-    gain.gain.setValueAtTime(0.03, now);
+    gain.gain.setValueAtTime(0.025, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
 
     src.connect(filter);
@@ -130,16 +137,16 @@ export function createAudio() {
     [415, 523].forEach((freq) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sawtooth';
+      osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, now);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.06, now + 0.02);
-      gain.gain.setValueAtTime(0.06, now + 0.18);
+      gain.gain.linearRampToValueAtTime(0.07, now + 0.02);
+      gain.gain.setValueAtTime(0.07, now + 0.18);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
 
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = 1600;
+      filter.frequency.value = 1400;
 
       osc.connect(filter);
       filter.connect(gain);
@@ -159,8 +166,8 @@ export function createAudio() {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(110, now);
-    osc.frequency.exponentialRampToValueAtTime(32, now + 0.18);
+    osc.frequency.setValueAtTime(105, now);
+    osc.frequency.exponentialRampToValueAtTime(30, now + 0.18);
     gain.gain.setValueAtTime(0.22, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
     osc.connect(gain);

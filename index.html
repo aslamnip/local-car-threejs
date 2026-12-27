@@ -21,7 +21,7 @@
     <div class="start-card">
       <div class="start-header">
         <div class="brand-title">HORIZON DRIVE <span class="badge">3D</span></div>
-        <p class="start-subtitle">Open World Driving • Select your world &amp; car settings</p>
+        <p class="start-subtitle">Open World Driving • Total Plays: <strong id="play-count">...</strong></p>
       </div>
 
       <div class="panel-body">
@@ -78,9 +78,10 @@
     </div>
   </div>
 
-  <!-- Clean Driving View: Exit, Fullscreen, Minimap & compact Speedometer -->
+  <!-- Clean Driving View: Exit, Fullscreen, Camera, Minimap & compact Speedometer -->
   <div id="speed-pill" class="speed-pill hidden"><span id="speed-value">0</span> <small>KM/H</small></div>
   <div class="top-right-actions hidden" id="driving-actions">
+    <button type="button" id="hud-cam-btn" class="hud-action-btn" title="Switch Camera">📷 Chase</button>
     <button type="button" id="fullscreen-btn" class="hud-action-btn" title="Fullscreen Landscape">⛶ Full</button>
     <button type="button" id="exit-btn" class="exit-btn">Exit</button>
   </div>

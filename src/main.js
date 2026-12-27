@@ -14,6 +14,8 @@ const startOverlay = document.getElementById('start-overlay');
 const startBtn = document.getElementById('start-btn');
 const exitBtn = document.getElementById('exit-btn');
 const fullscreenBtn = document.getElementById('fullscreen-btn');
+const hudCamBtn = document.getElementById('hud-cam-btn');
+const playCountEl = document.getElementById('play-count');
 const drivingActions = document.getElementById('driving-actions');
 const speedPill = document.getElementById('speed-pill');
 const speedValueEl = document.getElementById('speed-value');
@@ -54,8 +56,47 @@ const audio = createAudio();
 
 let isPlaying = false;
 
+// Total Plays Counter (Global CounterAPI with localStorage fallback)
+const COUNTER_URL = 'https://api.counterapi.dev/v1/aslamnip-local-car-threejs/plays';
+let hasCountedThisSession = false;
+
+async function loadPlayCount() {
+  try {
+    const res = await fetch(COUNTER_URL);
+    const data = await res.json();
+    if (typeof data.count === 'number') {
+      playCountEl.textContent = data.count.toLocaleString();
+      return;
+    }
+  } catch {
+    // Fallback to local count if offline
+  }
+  const local = Number(localStorage.getItem('hd3d_plays') || '1');
+  playCountEl.textContent = local.toLocaleString();
+}
+loadPlayCount();
+
+async function incrementPlayCount() {
+  if (hasCountedThisSession) return;
+  hasCountedThisSession = true;
+  const local = Number(localStorage.getItem('hd3d_plays') || '0') + 1;
+  localStorage.setItem('hd3d_plays', String(local));
+  try {
+    const res = await fetch(`${COUNTER_URL}/up`);
+    const data = await res.json();
+    if (typeof data.count === 'number') {
+      playCountEl.textContent = data.count.toLocaleString();
+      return;
+    }
+  } catch {
+    // Keep local count
+  }
+  playCountEl.textContent = local.toLocaleString();
+}
+
 startBtn.addEventListener('click', () => {
   audio.init();
+  incrementPlayCount();
   isPlaying = true;
   startOverlay.classList.add('hidden');
   drivingActions.classList.remove('hidden');
@@ -120,7 +161,7 @@ const input = {
   space: false,
 };
 
-const CAMERA_MODES = ['Chase', 'Low', 'Hood'];
+const CAMERA_MODES = ['Chase', 'Low', 'Inside'];
 let cameraModeIndex = 0;
 
 // 360-degree Drag-to-Look Camera Orbit & Zoom State
@@ -193,7 +234,9 @@ function cycleCamera() {
   cameraModeIndex = (cameraModeIndex + 1) % CAMERA_MODES.length;
   camYawOffset = 0;
   camZoom = 1.0;
-  cameraBtn.textContent = `Cam: ${CAMERA_MODES[cameraModeIndex]} (C)`;
+  const label = CAMERA_MODES[cameraModeIndex];
+  cameraBtn.textContent = `Cam: ${label} (C)`;
+  hudCamBtn.textContent = `📷 ${label}`;
 }
 
 function cycleLights() {
@@ -205,6 +248,7 @@ function cycleLights() {
 }
 
 cameraBtn.addEventListener('click', cycleCamera);
+hudCamBtn.addEventListener('click', cycleCamera);
 lightsBtn.addEventListener('click', cycleLights);
 
 window.addEventListener('keydown', (e) => {
@@ -304,6 +348,11 @@ const camTargetPos = new THREE.Vector3();
 const camLookAt = new THREE.Vector3();
 
 function updateCamera(dt, carPos, heading) {
+  // GTA-style auto-recentering behind the car when Gas or Brake is pressed
+  if (!isDraggingCam && (input.up || input.down)) {
+    camYawOffset = THREE.MathUtils.lerp(camYawOffset, 0, Math.min(1, dt * 3.8));
+  }
+
   const mode = CAMERA_MODES[cameraModeIndex];
   const viewYaw = heading + camYawOffset;
   const sinH = Math.sin(viewYaw);
@@ -321,8 +370,11 @@ function updateCamera(dt, carPos, heading) {
     camLookAt.set(carPos.x + sinH * 6, carPos.y + 1.1, carPos.z + cosH * 6);
     camera.position.lerp(camTargetPos, Math.min(1, dt * (isDraggingCam ? 18 : 8)));
   } else {
-    camTargetPos.set(carPos.x + Math.sin(heading) * 0.6, carPos.y + 1.65, carPos.z + Math.cos(heading) * 0.6);
-    camLookAt.set(carPos.x + sinH * 18, carPos.y + 1.35, carPos.z + cosH * 18);
+    // Inside Car (First-Person Driver / Cockpit View over steering wheel & hood)
+    const carSin = Math.sin(heading);
+    const carCos = Math.cos(heading);
+    camTargetPos.set(carPos.x - carSin * 0.12, carPos.y + 1.18, carPos.z - carCos * 0.12);
+    camLookAt.set(carPos.x + sinH * 18, carPos.y + 1.05, carPos.z + cosH * 18);
     camera.position.copy(camTargetPos);
   }
 
