@@ -78,9 +78,12 @@
     </div>
   </div>
 
-  <!-- Clean Driving View: Exit button & compact Speedometer -->
+  <!-- Clean Driving View: Exit, Fullscreen & compact Speedometer -->
   <div id="speed-pill" class="speed-pill hidden"><span id="speed-value">0</span> <small>KM/H</small></div>
-  <button type="button" id="exit-btn" class="exit-btn hidden">Exit</button>
+  <div class="top-right-actions hidden" id="driving-actions">
+    <button type="button" id="fullscreen-btn" class="hud-action-btn" title="Fullscreen Landscape">⛶ Full</button>
+    <button type="button" id="exit-btn" class="exit-btn">Exit</button>
+  </div>
 
   <!-- Touch Controls (only on coarse-pointer / touch screens while driving) -->
   <div class="touch-controls hidden" id="touch-controls">

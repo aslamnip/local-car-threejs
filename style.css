@@ -236,11 +236,18 @@ body {
   font-weight: 700;
 }
 
-.exit-btn {
+.top-right-actions {
   position: fixed;
   top: 16px;
   right: 16px;
-  padding: 8px 18px;
+  display: flex;
+  gap: 8px;
+  z-index: 25;
+}
+
+.hud-action-btn,
+.exit-btn {
+  padding: 8px 14px;
   border-radius: 10px;
   border: 1px solid var(--glass-border);
   background: var(--glass-bg);
@@ -250,7 +257,10 @@ body {
   cursor: pointer;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  z-index: 25;
+}
+
+.hud-action-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .exit-btn:hover {
@@ -258,13 +268,14 @@ body {
   border-color: transparent;
 }
 
-/* Touch Controls (only on actual touch devices) */
+/* Touch Controls (only on actual touch devices / narrow screens) */
 .touch-controls {
   display: none;
   position: fixed;
-  bottom: 24px;
+  bottom: 20px;
   left: 16px;
   right: 16px;
+  align-items: flex-end;
   justify-content: space-between;
   pointer-events: none;
   z-index: 20;
@@ -273,20 +284,33 @@ body {
 .touch-steer,
 .touch-pedals {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   pointer-events: auto;
+  align-items: flex-end;
 }
 
 .touch-btn {
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
+  width: 72px;
+  height: 84px;
+  border-radius: 16px;
   border: 1px solid var(--glass-border);
   background: var(--glass-bg);
   color: var(--text-main);
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 20px;
+  font-weight: 800;
   backdrop-filter: blur(8px);
+}
+
+.touch-btn.brake,
+.touch-btn.gas {
+  width: 74px;
+  height: 112px;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+}
+
+.touch-btn.gas {
+  border-color: rgba(255, 107, 43, 0.5);
 }
 
 .touch-btn:active {

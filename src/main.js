@@ -13,6 +13,8 @@ const canvas = document.getElementById('game-canvas');
 const startOverlay = document.getElementById('start-overlay');
 const startBtn = document.getElementById('start-btn');
 const exitBtn = document.getElementById('exit-btn');
+const fullscreenBtn = document.getElementById('fullscreen-btn');
+const drivingActions = document.getElementById('driving-actions');
 const speedPill = document.getElementById('speed-pill');
 const speedValueEl = document.getElementById('speed-value');
 const touchControls = document.getElementById('touch-controls');
@@ -54,7 +56,7 @@ startBtn.addEventListener('click', () => {
   audio.init();
   isPlaying = true;
   startOverlay.classList.add('hidden');
-  exitBtn.classList.remove('hidden');
+  drivingActions.classList.remove('hidden');
   speedPill.classList.remove('hidden');
   touchControls.classList.remove('hidden');
 });
@@ -62,12 +64,36 @@ startBtn.addEventListener('click', () => {
 exitBtn.addEventListener('click', () => {
   isPlaying = false;
   startOverlay.classList.remove('hidden');
-  exitBtn.classList.add('hidden');
+  drivingActions.classList.add('hidden');
   speedPill.classList.add('hidden');
   touchControls.classList.add('hidden');
   Object.keys(input).forEach((k) => {
     input[k] = false;
   });
+});
+
+fullscreenBtn.addEventListener('click', async () => {
+  try {
+    if (!document.fullscreenElement) {
+      const el = document.documentElement;
+      if (el.requestFullscreen) {
+        await el.requestFullscreen();
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      }
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock('landscape').catch(() => {});
+      }
+    } else {
+      await document.exitFullscreen();
+    }
+  } catch {
+    // Ignore unsupported orientation/fullscreen errors on restricted browsers
+  }
+});
+
+document.addEventListener('fullscreenchange', () => {
+  fullscreenBtn.textContent = document.fullscreenElement ? '⛶ Normal' : '⛶ Full';
 });
 
 // Sync Map Toggle UI
