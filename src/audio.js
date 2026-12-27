@@ -2,6 +2,7 @@ export function createAudio() {
   let ctx = null;
   let subOsc = null;
   let midOsc = null;
+  let growlOsc = null;
   let engineFilter = null;
   let engineGain = null;
   let noiseBuffer = null;
@@ -31,21 +32,28 @@ export function createAudio() {
     ctx = new AudioCtx();
     noiseBuffer = createNoiseBuffer(ctx);
 
-    // Deep, warm supercar V8 rumble (sine sub-bass + soft triangle harmonics, heavy low-pass)
+    // Rich Supercar V8/V10 Exhaust Synth (deep sub + warm harmonic + sporty fifth growl)
     subOsc = ctx.createOscillator();
     midOsc = ctx.createOscillator();
+    growlOsc = ctx.createOscillator();
     subOsc.type = 'sine';
     midOsc.type = 'triangle';
-    subOsc.frequency.value = 38;
-    midOsc.frequency.value = 76;
+    growlOsc.type = 'triangle';
+
+    subOsc.frequency.value = 42;
+    midOsc.frequency.value = 84;
+    growlOsc.frequency.value = 126;
 
     const midGain = ctx.createGain();
-    midGain.gain.value = 0.38;
+    midGain.gain.value = 0.42;
+
+    const growlGain = ctx.createGain();
+    growlGain.gain.value = 0.22;
 
     engineFilter = ctx.createBiquadFilter();
     engineFilter.type = 'lowpass';
-    engineFilter.frequency.value = 160;
-    engineFilter.Q.value = 1.2;
+    engineFilter.frequency.value = 190;
+    engineFilter.Q.value = 1.6;
 
     engineGain = ctx.createGain();
     engineGain.gain.value = 0.0;
@@ -53,13 +61,16 @@ export function createAudio() {
     subOsc.connect(engineFilter);
     midOsc.connect(midGain);
     midGain.connect(engineFilter);
+    growlOsc.connect(growlGain);
+    growlGain.connect(engineFilter);
     engineFilter.connect(engineGain);
     engineGain.connect(ctx.destination);
 
     subOsc.start();
     midOsc.start();
+    growlOsc.start();
 
-    // Ambient rain loop (preserved as requested)
+    // Ambient rain loop (preserved)
     rainSource = ctx.createBufferSource();
     rainSource.buffer = noiseBuffer;
     rainSource.loop = true;
@@ -88,17 +99,17 @@ export function createAudio() {
     }
 
     const now = ctx.currentTime;
-    // Simulated 6-speed gear RPM curve scaled up to 250 KM/H
     const gearSpeed = (speedKmh % 42) / 42;
     const gearIndex = Math.min(5, Math.floor(speedKmh / 42));
-    const rpmFactor = speedKmh < 3 ? 0.05 : 0.28 + gearSpeed * 0.62 + gearIndex * 0.06;
+    const rpmFactor = speedKmh < 3 ? 0.06 : 0.3 + gearSpeed * 0.64 + gearIndex * 0.05;
 
-    const baseFreq = 36 + rpmFactor * 68 + (isAccelerating ? 8 : 0);
-    subOsc.frequency.setTargetAtTime(baseFreq, now, 0.07);
-    midOsc.frequency.setTargetAtTime(baseFreq * 1.98, now, 0.07);
-    engineFilter.frequency.setTargetAtTime(140 + rpmFactor * 260 + (isAccelerating ? 75 : 0), now, 0.08);
+    const baseFreq = 40 + rpmFactor * 82 + (isAccelerating ? 10 : 0);
+    subOsc.frequency.setTargetAtTime(baseFreq, now, 0.06);
+    midOsc.frequency.setTargetAtTime(baseFreq * 2.0, now, 0.06);
+    growlOsc.frequency.setTargetAtTime(baseFreq * 3.01, now, 0.06);
+    engineFilter.frequency.setTargetAtTime(175 + rpmFactor * 360 + (isAccelerating ? 110 : 0), now, 0.07);
 
-    const targetVol = 0.032 + rpmFactor * 0.042 + (isAccelerating ? 0.015 : 0);
+    const targetVol = 0.036 + rpmFactor * 0.048 + (isAccelerating ? 0.018 : 0);
     engineGain.gain.setTargetAtTime(targetVol, now, 0.08);
 
     if (rainGain) {
@@ -156,6 +167,24 @@ export function createAudio() {
     });
   }
 
+  function playCashChime() {
+    if (!ctx || isMuted) return;
+    const now = ctx.currentTime;
+    [587, 880].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.08);
+      gain.gain.linearRampToValueAtTime(0.09, now + idx * 0.08 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.08);
+      osc.stop(now + idx * 0.08 + 0.3);
+    });
+  }
+
   function playCollision() {
     if (!ctx || !noiseBuffer || isMuted) return;
     const nowMs = performance.now();
@@ -184,6 +213,7 @@ export function createAudio() {
     init,
     update,
     playHorn,
+    playCashChime,
     playCollision,
     setMuted,
     get isMuted() {

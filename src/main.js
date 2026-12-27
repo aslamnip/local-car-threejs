@@ -5,6 +5,7 @@ import { createCar } from './car.js';
 import { createWeather } from './weather.js';
 import { createEnvironment } from './environment.js';
 import { createAudio } from './audio.js';
+import { createMissionManager } from './missions.js';
 
 const params = new URLSearchParams(window.location.search);
 const mapMode = params.get('map') === 'coastal' ? 'coastal' : 'osm';
@@ -19,6 +20,11 @@ const playCountEl = document.getElementById('play-count');
 const drivingActions = document.getElementById('driving-actions');
 const speedPill = document.getElementById('speed-pill');
 const speedValueEl = document.getElementById('speed-value');
+const walletValueEl = document.getElementById('wallet-value');
+const missionPill = document.getElementById('mission-pill');
+const missionPhaseEl = document.getElementById('mission-phase');
+const missionTargetEl = document.getElementById('mission-target');
+const missionDistEl = document.getElementById('mission-dist');
 const minimapCanvas = document.getElementById('minimap-canvas');
 const minimapCtx = minimapCanvas.getContext('2d');
 const touchControls = document.getElementById('touch-controls');
@@ -53,6 +59,7 @@ const car = createCar(
 const weather = createWeather(scene);
 const env = createEnvironment(scene, world, weather, car, renderer);
 const audio = createAudio();
+const missions = mapMode === 'osm' ? createMissionManager(scene, world.landmarks) : null;
 
 let isPlaying = false;
 
@@ -101,6 +108,7 @@ startBtn.addEventListener('click', () => {
   startOverlay.classList.add('hidden');
   drivingActions.classList.remove('hidden');
   speedPill.classList.remove('hidden');
+  if (missions) missionPill.classList.remove('hidden');
   if (mapMode === 'osm') minimapCanvas.classList.remove('hidden');
   touchControls.classList.remove('hidden');
 });
@@ -110,6 +118,7 @@ exitBtn.addEventListener('click', () => {
   startOverlay.classList.remove('hidden');
   drivingActions.classList.add('hidden');
   speedPill.classList.add('hidden');
+  missionPill.classList.add('hidden');
   minimapCanvas.classList.add('hidden');
   touchControls.classList.add('hidden');
   Object.keys(input).forEach((k) => {
@@ -161,7 +170,7 @@ const input = {
   space: false,
 };
 
-const CAMERA_MODES = ['Chase', 'Low', 'Inside'];
+const CAMERA_MODES = ['Chase', 'Low', 'Glass'];
 let cameraModeIndex = 0;
 
 // 360-degree Drag-to-Look Camera Orbit & Zoom State
@@ -370,11 +379,11 @@ function updateCamera(dt, carPos, heading) {
     camLookAt.set(carPos.x + sinH * 6, carPos.y + 1.1, carPos.z + cosH * 6);
     camera.position.lerp(camTargetPos, Math.min(1, dt * (isDraggingCam ? 18 : 8)));
   } else {
-    // Inside Car (First-Person Driver / Cockpit View over steering wheel & hood)
+    // Exterior Windshield / Hood Glass View (outside front glass over sculpted hood)
     const carSin = Math.sin(heading);
     const carCos = Math.cos(heading);
-    camTargetPos.set(carPos.x - carSin * 0.12, carPos.y + 1.18, carPos.z - carCos * 0.12);
-    camLookAt.set(carPos.x + sinH * 18, carPos.y + 1.05, carPos.z + cosH * 18);
+    camTargetPos.set(carPos.x + carSin * 0.42, carPos.y + 1.48, carPos.z + carCos * 0.42);
+    camLookAt.set(carPos.x + sinH * 18, carPos.y + 1.15, carPos.z + cosH * 18);
     camera.position.copy(camTargetPos);
   }
 
@@ -437,6 +446,16 @@ function drawMinimap(carPos, heading) {
     });
   }
 
+  // Active Pick & Drop Mission Target Pulse on Minimap
+  if (missions) {
+    const t = missions.getActiveTarget();
+    minimapCtx.strokeStyle = '#22c55e';
+    minimapCtx.lineWidth = 2;
+    minimapCtx.beginPath();
+    minimapCtx.arc(toMapX(t.x), toMapY(t.z), 5.5, 0, Math.PI * 2);
+    minimapCtx.stroke();
+  }
+
   minimapCtx.save();
   minimapCtx.translate(cx, cy);
   minimapCtx.rotate(-heading + Math.PI);
@@ -469,6 +488,16 @@ function animate(now) {
   env.update(carInfo.position);
   weather.update(dt, carInfo.position, elapsed);
   updateCamera(dt, carInfo.position, carInfo.heading);
+  if (missions && isPlaying) {
+    const mInfo = missions.update(carInfo.position, elapsed, (ev) => {
+      if (ev === 'picked_up' || ev === 'dropped_off') audio.playCashChime();
+    });
+    missionPhaseEl.textContent = mInfo.phase === 'pickup' ? 'PICKUP' : `DROP (+৳${mInfo.rewardTk})`;
+    missionPhaseEl.classList.toggle('drop', mInfo.phase === 'dropoff');
+    missionTargetEl.textContent = mInfo.targetLabel;
+    missionDistEl.textContent = `${mInfo.distanceM}m`;
+    walletValueEl.textContent = `৳${mInfo.walletTk}`;
+  }
   drawMinimap(carInfo.position, carInfo.heading);
   speedValueEl.textContent = carInfo.speedKmh;
 

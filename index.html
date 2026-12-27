@@ -79,8 +79,13 @@
     </div>
   </div>
 
-  <!-- Clean Driving View: Exit, Fullscreen, Camera, Minimap & compact Speedometer -->
-  <div id="speed-pill" class="speed-pill hidden"><span id="speed-value">0</span> <small>KM/H</small></div>
+  <!-- Clean Driving View: Exit, Fullscreen, Camera, Minimap, Mission & Speedometer -->
+  <div id="speed-pill" class="speed-pill hidden"><span id="speed-value">0</span> <small>KM/H</small> • <span id="wallet-value" class="wallet-tk">৳0</span></div>
+  <div id="mission-pill" class="mission-pill hidden">
+    <span id="mission-phase" class="mission-badge">PICKUP</span>
+    <span id="mission-target">লক্ষিপাশা মোড়</span>
+    <span id="mission-dist" class="mission-dist">0m</span>
+  </div>
   <div class="top-right-actions hidden" id="driving-actions">
     <button type="button" id="hud-cam-btn" class="hud-action-btn" title="Switch Camera">📷 Chase</button>
     <button type="button" id="fullscreen-btn" class="hud-action-btn" title="Fullscreen Landscape">⛶ Full</button>

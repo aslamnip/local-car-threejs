@@ -236,6 +236,51 @@ body {
   font-weight: 700;
 }
 
+.wallet-tk {
+  color: #4ade80;
+  font-weight: 800;
+}
+
+.mission-pill {
+  position: fixed;
+  top: 56px;
+  left: 16px;
+  max-width: 260px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  pointer-events: none;
+  z-index: 25;
+}
+
+.mission-badge {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #16a34a;
+  color: #fff;
+  font-weight: 800;
+}
+
+.mission-badge.drop {
+  background: #d97706;
+}
+
+.mission-dist {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+
 .top-right-actions {
   position: fixed;
   top: 16px;
