@@ -318,36 +318,15 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
       passengerGroup.position.y = Math.abs(Math.sin(elapsed * 5)) * 0.22;
     }
 
-    // Recompute shortest road route every 0.6s (fast on ~350 road nodes)
-    if (elapsed - lastRouteUpdate > 0.6 || activeRoute.length === 0) {
+    // Recompute shortest road route for minimap display
+    if (elapsed - lastRouteUpdate > 0.8 || activeRoute.length === 0) {
       lastRouteUpdate = elapsed;
       activeRoute = roadGraph.shortestPath(carPos.x, carPos.z, target.x, target.z);
     }
 
-    // Pick the next road waypoint at least 14m ahead (never pointing backward at a passed node)
-    let steerTarget = target;
-    if (activeRoute.length > 1) {
-      let closestIdx = 0;
-      let minD = Infinity;
-      for (let i = 0; i < activeRoute.length; i++) {
-        const d = Math.hypot(activeRoute[i].x - carPos.x, activeRoute[i].z - carPos.z);
-        if (d < minD) {
-          minD = d;
-          closestIdx = i;
-        }
-      }
-      for (let i = closestIdx; i < activeRoute.length; i++) {
-        const wp = activeRoute[i];
-        if (Math.hypot(wp.x - carPos.x, wp.z - carPos.z) > 14) {
-          steerTarget = wp;
-          break;
-        }
-      }
-    }
-
-    // Position 3D guidance arrow above the car pointing along the ROAD route
+    // Point 3D arrow directly toward the active Pickup/Drop-off target (clean & predictable)
     navArrow.position.set(carPos.x, carPos.y + 2.7 + Math.sin(elapsed * 3) * 0.08, carPos.z);
-    navArrow.rotation.y = Math.atan2(steerTarget.x - carPos.x, steerTarget.z - carPos.z);
+    navArrow.rotation.y = Math.atan2(target.x - carPos.x, target.z - carPos.z);
 
     if (phase === 'dropoff' && bonusTimeLeft > 0) {
       bonusTimeLeft = Math.max(0, bonusTimeLeft - dt);
