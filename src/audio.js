@@ -3,6 +3,8 @@ export function createAudio() {
   let subOsc = null;
   let midOsc = null;
   let growlOsc = null;
+  let turboOsc = null;
+  let turboGain = null;
   let engineFilter = null;
   let engineGain = null;
   let noiseBuffer = null;
@@ -10,6 +12,17 @@ export function createAudio() {
   let rainSource = null;
   let isMuted = false;
   let lastCrashTime = 0;
+  let wasAccelerating = false;
+
+  function makeDistortionCurve(amount = 18) {
+    const samples = 256;
+    const curve = new Float32Array(samples);
+    for (let i = 0; i < samples; i++) {
+      const x = (i * 2) / samples - 1;
+      curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
+    }
+    return curve;
+  }
 
   function createNoiseBuffer(audioCtx) {
     const bufferSize = audioCtx.sampleRate * 2;
@@ -32,37 +45,41 @@ export function createAudio() {
     ctx = new AudioCtx();
     noiseBuffer = createNoiseBuffer(ctx);
 
-    // Rich Supercar V8/V10 Exhaust Synth (deep sub + warm harmonic + sporty fifth growl)
+    // BMW M / Supercar Exhaust Synth (Sub + Mid + Fifth Growl -> Warm Saturation -> Lowpass)
     subOsc = ctx.createOscillator();
     midOsc = ctx.createOscillator();
     growlOsc = ctx.createOscillator();
     subOsc.type = 'sine';
     midOsc.type = 'triangle';
-    growlOsc.type = 'triangle';
+    growlOsc.type = 'sawtooth';
 
     subOsc.frequency.value = 42;
     midOsc.frequency.value = 84;
     growlOsc.frequency.value = 126;
 
     const midGain = ctx.createGain();
-    midGain.gain.value = 0.42;
-
+    midGain.gain.value = 0.45;
     const growlGain = ctx.createGain();
-    growlGain.gain.value = 0.22;
+    growlGain.gain.value = 0.14;
+
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = makeDistortionCurve(14);
+    shaper.oversample = '2x';
 
     engineFilter = ctx.createBiquadFilter();
     engineFilter.type = 'lowpass';
-    engineFilter.frequency.value = 190;
-    engineFilter.Q.value = 1.6;
+    engineFilter.frequency.value = 210;
+    engineFilter.Q.value = 1.8;
 
     engineGain = ctx.createGain();
     engineGain.gain.value = 0.0;
 
-    subOsc.connect(engineFilter);
+    subOsc.connect(shaper);
     midOsc.connect(midGain);
-    midGain.connect(engineFilter);
+    midGain.connect(shaper);
     growlOsc.connect(growlGain);
-    growlGain.connect(engineFilter);
+    growlGain.connect(shaper);
+    shaper.connect(engineFilter);
     engineFilter.connect(engineGain);
     engineGain.connect(ctx.destination);
 
@@ -70,7 +87,17 @@ export function createAudio() {
     midOsc.start();
     growlOsc.start();
 
-    // Ambient rain loop (preserved)
+    // Subtle Turbo Spool Whine at high speed
+    turboOsc = ctx.createOscillator();
+    turboOsc.type = 'sine';
+    turboOsc.frequency.value = 1800;
+    turboGain = ctx.createGain();
+    turboGain.gain.value = 0;
+    turboOsc.connect(turboGain);
+    turboGain.connect(ctx.destination);
+    turboOsc.start();
+
+    // Ambient rain loop
     rainSource = ctx.createBufferSource();
     rainSource.buffer = noiseBuffer;
     rainSource.loop = true;
@@ -89,28 +116,59 @@ export function createAudio() {
     rainSource.start();
   }
 
+  function playExhaustPop() {
+    if (!ctx || !noiseBuffer || isMuted) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 340;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + 0.09);
+  }
+
   function update(speedKmh, isAccelerating, isBraking, isPlaying, season) {
     if (!ctx || !engineGain) return;
 
     if (!isPlaying || isMuted) {
       engineGain.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+      if (turboGain) turboGain.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
       if (rainGain) rainGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
       return;
     }
+
+    // Exhaust burble/pop when lifting off throttle at high speed (like BMW M / Supercar)
+    if (wasAccelerating && !isAccelerating && speedKmh > 75) {
+      playExhaustPop();
+    }
+    wasAccelerating = isAccelerating;
 
     const now = ctx.currentTime;
     const gearSpeed = (speedKmh % 42) / 42;
     const gearIndex = Math.min(5, Math.floor(speedKmh / 42));
     const rpmFactor = speedKmh < 3 ? 0.06 : 0.3 + gearSpeed * 0.64 + gearIndex * 0.05;
 
-    const baseFreq = 40 + rpmFactor * 82 + (isAccelerating ? 10 : 0);
+    const baseFreq = 40 + rpmFactor * 86 + (isAccelerating ? 12 : 0);
     subOsc.frequency.setTargetAtTime(baseFreq, now, 0.06);
     midOsc.frequency.setTargetAtTime(baseFreq * 2.0, now, 0.06);
-    growlOsc.frequency.setTargetAtTime(baseFreq * 3.01, now, 0.06);
-    engineFilter.frequency.setTargetAtTime(175 + rpmFactor * 360 + (isAccelerating ? 110 : 0), now, 0.07);
+    growlOsc.frequency.setTargetAtTime(baseFreq * 2.98, now, 0.06);
+    engineFilter.frequency.setTargetAtTime(190 + rpmFactor * 420 + (isAccelerating ? 140 : 0), now, 0.07);
 
     const targetVol = 0.036 + rpmFactor * 0.048 + (isAccelerating ? 0.018 : 0);
     engineGain.gain.setTargetAtTime(targetVol, now, 0.08);
+
+    if (turboGain && turboOsc) {
+      const turboVol = speedKmh > 90 && isAccelerating ? Math.min(0.012, (speedKmh - 90) * 0.0001) : 0;
+      turboOsc.frequency.setTargetAtTime(1800 + rpmFactor * 1400, now, 0.1);
+      turboGain.gain.setTargetAtTime(turboVol, now, 0.1);
+    }
 
     if (rainGain) {
       const targetRain = season === 'rainy' ? 0.038 : 0;

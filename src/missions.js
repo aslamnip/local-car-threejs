@@ -3,7 +3,6 @@ import * as THREE from 'three';
 const WALLET_KEY = 'hd3d_wallet_tk';
 
 export function createMissionManager(scene, landmarks = []) {
-  // Filter valid mission stops (schools, mosques, markets, houses, union, college)
   const stops = landmarks
     .filter((lm) => lm.label && lm.type !== 'bridge')
     .map((lm) => ({
@@ -12,10 +11,9 @@ export function createMissionManager(scene, landmarks = []) {
       z: lm.z,
     }));
 
-  // Ensure start-point pickup stop exists
   const startStop = {
     label: 'লক্ষিপাশা মোড় (Start)',
-    x: 626,
+    x: 618,
     z: 56,
   };
 
@@ -28,34 +26,77 @@ export function createMissionManager(scene, landmarks = []) {
     x: -5,
     z: -16,
   };
-  let currentReward = 10; // First mission pays 10 Tk
-  let bonusTimeLeft = 45; // Seconds left for +20 Tk speed bonus
+  let currentReward = 10;
+  let bonusTimeLeft = 45;
+  let taxiEnabled = true;
 
-  // 3D Beacon Ring & Passenger Indicator
-  const ringGeo = new THREE.RingGeometry(3.2, 4.4, 28);
+  // GTA SA-Style Tall Glowing Checkpoint Ring + Vertical Cylinder
+  const ringGeo = new THREE.RingGeometry(3.6, 5.0, 32);
   ringGeo.rotateX(-Math.PI / 2);
   const ringMat = new THREE.MeshBasicMaterial({
     color: 0x22c55e,
     side: THREE.DoubleSide,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.9,
   });
   const beaconRing = new THREE.Mesh(ringGeo, ringMat);
-  beaconRing.position.y = 0.22;
+  beaconRing.position.y = 0.24;
   scene.add(beaconRing);
 
-  // Vertical glowing pillar beam so destination is easy to spot from afar
-  const beamGeo = new THREE.CylinderGeometry(0.45, 0.45, 18, 12, 1, true);
-  beamGeo.translate(0, 9, 0);
+  const beamGeo = new THREE.CylinderGeometry(3.6, 3.6, 26, 24, 1, true);
+  beamGeo.translate(0, 13, 0);
   const beamMat = new THREE.MeshBasicMaterial({
     color: 0x22c55e,
     transparent: true,
-    opacity: 0.28,
+    opacity: 0.22,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
   const beaconBeam = new THREE.Mesh(beamGeo, beamMat);
   beaconRing.add(beaconBeam);
+
+  // Waiting Passenger inside the Pickup Marker
+  const passengerGroup = new THREE.Group();
+  const pLegs = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 0.7, 0.25),
+    new THREE.MeshStandardMaterial({ color: 0x1e3a8a })
+  );
+  pLegs.position.y = 0.35;
+  const pBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.45, 0.6, 0.26),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15 })
+  );
+  pBody.position.y = 0.95;
+  const pHead = new THREE.Mesh(
+    new THREE.SphereGeometry(0.19, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xd69e72 })
+  );
+  pHead.position.y = 1.44;
+  passengerGroup.add(pLegs, pBody, pHead);
+  beaconRing.add(passengerGroup);
+
+  // 3D Floating GTA / Crazy-Taxi Style Directional Arrow above the Car
+  const navArrow = new THREE.Group();
+  const arrowMat = new THREE.MeshStandardMaterial({
+    color: 0x22c55e,
+    emissive: 0x16a34a,
+    emissiveIntensity: 0.6,
+    roughness: 0.3,
+  });
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 1.1), arrowMat);
+  shaft.position.z = -0.3;
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.85, 4), arrowMat);
+  tip.rotation.x = Math.PI / 2;
+  tip.rotation.y = Math.PI / 4;
+  tip.position.z = 0.55;
+  navArrow.add(shaft, tip);
+  scene.add(navArrow);
+
+  function setTaxiEnabled(val) {
+    taxiEnabled = val;
+    beaconRing.visible = val;
+    navArrow.visible = val;
+  }
 
   function pickNextRandomMission() {
     if (stops.length < 2) return;
@@ -68,7 +109,6 @@ export function createMissionManager(scene, landmarks = []) {
     pickupStop = stops[pIdx];
     dropStop = stops[dIdx];
     const dist = Math.hypot(dropStop.x - pickupStop.x, dropStop.z - pickupStop.z);
-    // Random fair fare based on distance (15 to 120 Tk)
     currentReward = Math.max(15, Math.min(120, Math.round(dist * 0.04 + 10 + Math.random() * 25)));
     phase = 'pickup';
   }
@@ -78,14 +118,39 @@ export function createMissionManager(scene, landmarks = []) {
   }
 
   function update(carPos, elapsed, dt, onMissionEvent) {
+    if (!taxiEnabled) {
+      return {
+        enabled: false,
+        phase,
+        targetLabel: 'Free Roam',
+        distanceM: 0,
+        rewardTk: 0,
+        bonusTimeLeft: 0,
+        walletTk,
+        missionCount,
+        targetX: carPos.x,
+        targetZ: carPos.z,
+      };
+    }
+
     const target = getActiveTarget();
-    beaconRing.position.set(target.x, 0.22, target.z);
+    beaconRing.position.set(target.x, 0.24, target.z);
     const pulse = 1 + Math.sin(elapsed * 4.5) * 0.1;
     beaconRing.scale.set(pulse, 1, pulse);
 
     const colorHex = phase === 'pickup' ? 0x22c55e : 0xf59e0b;
     ringMat.color.setHex(colorHex);
     beamMat.color.setHex(colorHex);
+    arrowMat.color.setHex(colorHex);
+    arrowMat.emissive.setHex(colorHex);
+    passengerGroup.visible = phase === 'pickup';
+    if (passengerGroup.visible) {
+      passengerGroup.position.y = Math.abs(Math.sin(elapsed * 5)) * 0.22;
+    }
+
+    // Position 3D guidance arrow above the car pointing straight at target
+    navArrow.position.set(carPos.x, carPos.y + 2.7 + Math.sin(elapsed * 3) * 0.08, carPos.z);
+    navArrow.rotation.y = Math.atan2(target.x - carPos.x, target.z - carPos.z);
 
     if (phase === 'dropoff' && bonusTimeLeft > 0) {
       bonusTimeLeft = Math.max(0, bonusTimeLeft - dt);
@@ -110,6 +175,7 @@ export function createMissionManager(scene, landmarks = []) {
     }
 
     return {
+      enabled: true,
       phase,
       targetLabel: target.label,
       distanceM: Math.round(dist),
@@ -132,7 +198,11 @@ export function createMissionManager(scene, landmarks = []) {
   return {
     update,
     spendTk,
+    setTaxiEnabled,
     getActiveTarget,
+    get taxiEnabled() {
+      return taxiEnabled;
+    },
     get walletTk() {
       return walletTk;
     },

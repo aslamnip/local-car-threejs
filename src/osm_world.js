@@ -1111,7 +1111,15 @@ export async function createOsmWorld(scene) {
     g.add(lower, torso, head);
     g.position.set(x, 0, z);
     worldGroup.add(g);
-    peopleList.push({ mesh: g, phase: Math.random() * Math.PI * 2 });
+    peopleList.push({
+      mesh: g,
+      baseX: x,
+      baseZ: z,
+      walkAxis: Math.random() > 0.5 ? 'x' : 'z',
+      walkDir: Math.random() > 0.5 ? 1 : -1,
+      walkOffset: 0,
+      phase: Math.random() * Math.PI * 2,
+    });
   }
 
   // School & College Students (Girls: Pink & Blue, Boys: White & Blue)
@@ -1140,8 +1148,19 @@ export async function createOsmWorld(scene) {
   function updateWorld(dt, elapsed) {
     windUniforms.uTime.value = elapsed;
     peopleList.forEach((p) => {
-      p.mesh.position.y = Math.abs(Math.sin(elapsed * 2.5 + p.phase)) * 0.06;
-      p.mesh.rotation.y = Math.sin(elapsed * 0.8 + p.phase) * 0.35;
+      // Slow casual walking patrol (zero CPU load for 22 pedestrians)
+      p.walkOffset += p.walkDir * 1.15 * dt;
+      if (Math.abs(p.walkOffset) > 5.0) {
+        p.walkDir *= -1;
+      }
+      if (p.walkAxis === 'x') {
+        p.mesh.position.x = p.baseX + p.walkOffset;
+        p.mesh.rotation.y = p.walkDir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      } else {
+        p.mesh.position.z = p.baseZ + p.walkOffset;
+        p.mesh.rotation.y = p.walkDir > 0 ? 0 : Math.PI;
+      }
+      p.mesh.position.y = Math.abs(Math.sin(elapsed * 4.5 + p.phase)) * 0.06;
     });
   }
 

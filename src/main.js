@@ -16,6 +16,7 @@ const startBtn = document.getElementById('start-btn');
 const exitBtn = document.getElementById('exit-btn');
 const fullscreenBtn = document.getElementById('fullscreen-btn');
 const hudCamBtn = document.getElementById('hud-cam-btn');
+const hudTaxiBtn = document.getElementById('hud-taxi-btn');
 const playCountEl = document.getElementById('play-count');
 const drivingActions = document.getElementById('driving-actions');
 const speedPill = document.getElementById('speed-pill');
@@ -302,6 +303,17 @@ function cycleLights() {
   lightsBtn.textContent = `Lights: ${label} (L)`;
 }
 
+if (missions) {
+  hudTaxiBtn.addEventListener('click', () => {
+    const next = !missions.taxiEnabled;
+    missions.setTaxiEnabled(next);
+    hudTaxiBtn.textContent = next ? '🚕 Taxi: ON' : '🚕 Taxi: OFF';
+    missionPill.classList.toggle('hidden', !next);
+  });
+} else {
+  hudTaxiBtn.classList.add('hidden');
+}
+
 cameraBtn.addEventListener('click', cycleCamera);
 hudCamBtn.addEventListener('click', cycleCamera);
 lightsBtn.addEventListener('click', cycleLights);
@@ -503,7 +515,7 @@ function drawMinimap(carPos, heading) {
   }
 
   // Active Pick & Drop Mission Target Pulse on Minimap
-  if (missions) {
+  if (missions && missions.taxiEnabled) {
     const t = missions.getActiveTarget();
     minimapCtx.strokeStyle = '#22c55e';
     minimapCtx.lineWidth = 2;
@@ -562,11 +574,13 @@ function animate(now) {
     const mInfo = missions.update(carInfo.position, elapsed, dt, (ev) => {
       if (ev === 'picked_up' || ev === 'dropped_off') audio.playCashChime();
     });
-    const bonusStr = mInfo.bonusTimeLeft > 0 ? ` | ${mInfo.bonusTimeLeft}s` : '';
-    missionPhaseEl.textContent = mInfo.phase === 'pickup' ? 'PICKUP' : `DROP (+৳${mInfo.rewardTk}${bonusStr})`;
-    missionPhaseEl.classList.toggle('drop', mInfo.phase === 'dropoff');
-    missionTargetEl.textContent = mInfo.targetLabel;
-    missionDistEl.textContent = `${mInfo.distanceM}m`;
+    if (mInfo.enabled) {
+      const bonusStr = mInfo.bonusTimeLeft > 0 ? ` | ${mInfo.bonusTimeLeft}s` : '';
+      missionPhaseEl.textContent = mInfo.phase === 'pickup' ? 'PICKUP' : `DROP (+৳${mInfo.rewardTk}${bonusStr})`;
+      missionPhaseEl.classList.toggle('drop', mInfo.phase === 'dropoff');
+      missionTargetEl.textContent = mInfo.targetLabel;
+      missionDistEl.textContent = `${mInfo.distanceM}m`;
+    }
     walletValueEl.textContent = `৳${mInfo.walletTk}`;
   }
   drawMinimap(carInfo.position, carInfo.heading);
