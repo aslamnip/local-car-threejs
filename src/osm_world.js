@@ -788,10 +788,10 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'দোকান', missionName: 'লক্ষীপাশা বাজার - দোকান', x: 622, z: 150, color: '#f97316' },
     { type: 'shop', label: 'দোকান', missionName: 'লক্ষীপাশা বাজার - দোকান', x: 628, z: 182, color: '#f97316' },
     { type: 'shop', label: 'শামীম টি স্টোর', x: 598, z: -235, color: '#f97316' },
-    // 3 Shops near Jamina School (all BEFORE Sikdar Bari Gate)
-    { type: 'shop', label: 'জনাব আবুল স্টোর', x: 4, z: -34, color: '#f97316' },
-    { type: 'shop', label: 'সরদার স্টোর', x: 18, z: -34, color: '#f97316' },
-    { type: 'shop', label: 'জনাব সাইফুল স্টোর', x: 18, z: -8, color: '#f97316' },
+    // 3 Shops near Jamina School (EAST side of Sikdar Bari Gate along the main road)
+    { type: 'shop', label: 'জনাব আবুল স্টোর', x: 56, z: -44, color: '#f97316' },
+    { type: 'shop', label: 'সরদার স্টোর', x: 70, z: -46, color: '#f97316' },
+    { type: 'shop', label: 'জনাব সাইফুল স্টোর', x: 62, z: -19, color: '#f97316' },
     // Sikdar Coaching Center on the North-West side of the road at the end of Jamina School
     { type: 'madrasa', label: 'সিকদার কোচিং সেন্টার', x: -34, z: -34, color: '#8b5cf6' },
     // Newly expanded area landmarks from wide Google Maps view
