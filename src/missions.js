@@ -31,11 +31,11 @@ function snapToRoad(x, z, roadSegments) {
 function buildRoadGraph(roadSegments) {
   const nodes = [];
   const adj = [];
+  const edgesRaw = [];
 
   function getOrAddNode(x, z) {
-    // Merge endpoints within 2.5m so intersections connect cleanly
     for (let i = 0; i < nodes.length; i++) {
-      if (Math.hypot(nodes[i].x - x, nodes[i].z - z) < 2.5) return i;
+      if (Math.hypot(nodes[i].x - x, nodes[i].z - z) < 3.0) return i;
     }
     const idx = nodes.length;
     nodes.push({ x, z });
@@ -47,7 +47,52 @@ function buildRoadGraph(roadSegments) {
     const s = roadSegments[i];
     const a = getOrAddNode(s.x1, s.z1);
     const b = getOrAddNode(s.x2, s.z2);
-    if (a === b) continue;
+    if (a !== b) edgesRaw.push([a, b]);
+  }
+
+  // Split any edge that passes within 3.5m of another node (fixes T-junctions!)
+  const finalEdges = [];
+  for (let i = 0; i < edgesRaw.length; i++) {
+    const [a, b] = edgesRaw[i];
+    const ax = nodes[a].x;
+    const az = nodes[a].z;
+    const bx = nodes[b].x;
+    const bz = nodes[b].z;
+    const vx = bx - ax;
+    const vz = bz - az;
+    const l2 = vx * vx + vz * vz;
+    const splits = [];
+
+    if (l2 > 1) {
+      for (let k = 0; k < nodes.length; k++) {
+        if (k === a || k === b) continue;
+        const wx = nodes[k].x - ax;
+        const wz = nodes[k].z - az;
+        const t = (wx * vx + wz * vz) / l2;
+        if (t > 0.02 && t < 0.98) {
+          const px = ax + t * vx;
+          const pz = az + t * vz;
+          if (Math.hypot(nodes[k].x - px, nodes[k].z - pz) < 3.5) {
+            splits.push({ idx: k, t });
+          }
+        }
+      }
+    }
+
+    if (splits.length === 0) {
+      finalEdges.push([a, b]);
+    } else {
+      splits.sort((p, q) => p.t - q.t);
+      let prev = a;
+      for (const sp of splits) {
+        if (sp.idx !== prev) finalEdges.push([prev, sp.idx]);
+        prev = sp.idx;
+      }
+      if (b !== prev) finalEdges.push([prev, b]);
+    }
+  }
+
+  for (const [a, b] of finalEdges) {
     const w = Math.hypot(nodes[b].x - nodes[a].x, nodes[b].z - nodes[a].z);
     adj[a].push({ to: b, w });
     adj[b].push({ to: a, w });
@@ -279,13 +324,24 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
       activeRoute = roadGraph.shortestPath(carPos.x, carPos.z, target.x, target.z);
     }
 
-    // Pick next road waypoint at least 18m ahead along the route so arrow guides turns smoothly
+    // Pick the next road waypoint at least 14m ahead (never pointing backward at a passed node)
     let steerTarget = target;
-    for (let i = 0; i < activeRoute.length; i++) {
-      const wp = activeRoute[i];
-      if (Math.hypot(wp.x - carPos.x, wp.z - carPos.z) > 18) {
-        steerTarget = wp;
-        break;
+    if (activeRoute.length > 1) {
+      let closestIdx = 0;
+      let minD = Infinity;
+      for (let i = 0; i < activeRoute.length; i++) {
+        const d = Math.hypot(activeRoute[i].x - carPos.x, activeRoute[i].z - carPos.z);
+        if (d < minD) {
+          minD = d;
+          closestIdx = i;
+        }
+      }
+      for (let i = closestIdx; i < activeRoute.length; i++) {
+        const wp = activeRoute[i];
+        if (Math.hypot(wp.x - carPos.x, wp.z - carPos.z) > 14) {
+          steerTarget = wp;
+          break;
+        }
       }
     }
 
