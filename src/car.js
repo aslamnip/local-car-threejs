@@ -327,10 +327,10 @@ export function createCar(scene, options = {}) {
   }
 
   function update(dt, input, isDark, obstacles = [], isBlockedByWater = null) {
-    const maxSpeed = 52;
-    const maxReverse = -15;
-    const accel = 24;
-    const brakeForce = 36;
+    const maxSpeed = 69.45; // 250 KM/H (69.45 * 3.6)
+    const maxReverse = -18;
+    const accel = 28;
+    const brakeForce = 42;
     const drag = 5.2;
 
     let isBraking = false;

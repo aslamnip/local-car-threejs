@@ -88,9 +88,9 @@ export function createAudio() {
     }
 
     const now = ctx.currentTime;
-    // Simulated 6-speed gear RPM curve so pitch rises & drops smoothly like a real supercar
-    const gearSpeed = (speedKmh % 34) / 34;
-    const gearIndex = Math.min(5, Math.floor(speedKmh / 34));
+    // Simulated 6-speed gear RPM curve scaled up to 250 KM/H
+    const gearSpeed = (speedKmh % 42) / 42;
+    const gearIndex = Math.min(5, Math.floor(speedKmh / 42));
     const rpmFactor = speedKmh < 3 ? 0.05 : 0.28 + gearSpeed * 0.62 + gearIndex * 0.06;
 
     const baseFreq = 36 + rpmFactor * 68 + (isAccelerating ? 8 : 0);
