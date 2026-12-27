@@ -39,26 +39,74 @@ function createSportsCarBody(bodyMat, glassMat, trimMat) {
   cabinGlass.rotation.x = 0.04;
   group.add(cabinGlass);
 
-  // Front Splitter & Side Skirts
-  const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.07, 0.36), trimMat);
-  splitter.position.set(0, 0.24, 2.18);
+  // Front Splitter, Side Canards & Side Skirts
+  const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.06, 0.42), trimMat);
+  splitter.position.set(0, 0.22, 2.22);
   group.add(splitter);
 
-  [-0.98, 0.98].forEach((x) => {
-    const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 2.55), trimMat);
-    skirt.position.set(x, 0.25, 0);
+  [-1.06, 1.06].forEach((x) => {
+    const canard = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.28), trimMat);
+    canard.position.set(x, 0.3, 2.16);
+    group.add(canard);
+
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 2.55), trimMat);
+    skirt.position.set(x * 0.96, 0.24, 0);
     group.add(skirt);
   });
 
+  // Sculpted Widebody Wheel Fenders & Dark Wheel Wells
+  const wellMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.95 });
+  [
+    { x: -0.98, z: 1.42 },
+    { x: 0.98, z: 1.42 },
+    { x: -0.98, z: -1.42 },
+    { x: 0.98, z: -1.42 },
+  ].forEach(({ x, z }) => {
+    const fender = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.52, 0.54, 0.26, 16, 1, false, 0, Math.PI),
+      bodyMat
+    );
+    fender.rotation.z = Math.PI / 2;
+    fender.rotation.x = Math.PI / 2;
+    fender.position.set(x, 0.46, z);
+    fender.castShadow = true;
+    group.add(fender);
+
+    const well = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.36, 14), wellMat);
+    well.rotation.z = Math.PI / 2;
+    well.position.set(x * 0.92, 0.42, z);
+    group.add(well);
+  });
+
+  // Side Air Intake Scoops & Hood Vents
+  [-0.96, 0.96].forEach((x) => {
+    const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.32, 0.65), trimMat);
+    scoop.position.set(x, 0.62, -0.55);
+    group.add(scoop);
+  });
+
+  [-0.42, 0.42].forEach((x) => {
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.38), trimMat);
+    vent.position.set(x, 0.82, 1.32);
+    vent.rotation.x = 0.14;
+    group.add(vent);
+  });
+
   // Front Grille
-  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.2, 0.08), trimMat);
-  grille.position.set(0, 0.42, 2.26);
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.22, 0.08), trimMat);
+  grille.position.set(0, 0.38, 2.26);
   group.add(grille);
 
-  // Rear Diffuser + Dual Exhausts
-  const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.18, 0.22), trimMat);
-  diffuser.position.set(0, 0.32, -2.24);
+  // Rear Diffuser + Vertical Aero Fins + Dual Exhausts
+  const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.2, 0.26), trimMat);
+  diffuser.position.set(0, 0.3, -2.24);
   group.add(diffuser);
+
+  [-0.72, -0.24, 0.24, 0.72].forEach((x) => {
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.34), trimMat);
+    fin.position.set(x, 0.26, -2.26);
+    group.add(fin);
+  });
 
   const exhaustMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.95, roughness: 0.15 });
   [-0.62, -0.48, 0.48, 0.62].forEach((x) => {
@@ -138,11 +186,25 @@ export function createCar(scene, options = {}) {
   const bodyMesh = createSportsCarBody(bodyMat, glassMat, trimMat);
   chassis.add(bodyMesh);
 
-  // Cockpit Dashboard & Steering Wheel (visible in Inside / First-Person view)
+  // Cockpit Dashboard, Digital Cluster, A-Pillars & Steering Wheel (Inside View)
   const dashMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 });
-  const dashboard = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.24, 0.45), dashMat);
+  const dashboard = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.24, 0.48), dashMat);
   dashboard.position.set(0, 0.86, 0.48);
   chassis.add(dashboard);
+
+  const clusterScreen = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.11, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x38bdf8, emissiveIntensity: 0.9 })
+  );
+  clusterScreen.position.set(0, 0.96, 0.3);
+  chassis.add(clusterScreen);
+
+  [-0.74, 0.74].forEach((x) => {
+    const aPillar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.56, 0.06), dashMat);
+    aPillar.position.set(x, 1.08, 0.56);
+    aPillar.rotation.x = -0.58;
+    chassis.add(aPillar);
+  });
 
   const steeringWheel = new THREE.Mesh(
     new THREE.TorusGeometry(0.16, 0.025, 8, 20),
