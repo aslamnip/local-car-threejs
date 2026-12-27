@@ -788,10 +788,12 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'দোকান', missionName: 'লক্ষীপাশা বাজার - দোকান', x: 622, z: 150, color: '#f97316' },
     { type: 'shop', label: 'দোকান', missionName: 'লক্ষীপাশা বাজার - দোকান', x: 628, z: 182, color: '#f97316' },
     { type: 'shop', label: 'শামীম টি স্টোর', x: 598, z: -235, color: '#f97316' },
-    // 3 Shops near Jamina School & Sikdar Bari Gate
-    { type: 'shop', label: 'জনাব আবুল স্টোর', x: 10, z: -34, color: '#f97316' },
-    { type: 'shop', label: 'সরদার স্টোর', x: 24, z: -35, color: '#f97316' },
-    { type: 'shop', label: 'জনাব সাইফুল স্টোর', x: 20, z: -8, color: '#f97316' },
+    // 3 Shops near Jamina School (all BEFORE Sikdar Bari Gate)
+    { type: 'shop', label: 'জনাব আবুল স্টোর', x: 4, z: -34, color: '#f97316' },
+    { type: 'shop', label: 'সরদার স্টোর', x: 18, z: -34, color: '#f97316' },
+    { type: 'shop', label: 'জনাব সাইফুল স্টোর', x: 18, z: -8, color: '#f97316' },
+    // Sikdar Coaching Center on the North-West side of the road at the end of Jamina School
+    { type: 'madrasa', label: 'সিকদার কোচিং সেন্টার', x: -34, z: -34, color: '#8b5cf6' },
     // Newly expanded area landmarks from wide Google Maps view
     { type: 'school', floors: 1, label: 'লক্ষীপাশা গভঃ প্রাইমারী স্কুল', x: 662, z: -155, color: '#3b82f6' },
     { type: 'roadsign', label: 'আলী মাস্টার সড়ক', x: 615, z: 195, color: '#10b981' },
@@ -849,8 +851,8 @@ export async function createOsmWorld(scene) {
 
   // Single Houses, Noya Sikdar Bari, আতাকাঠি (বড়) সিকদার বাড়ি, & আসলাম সিকদার এর বাড়ি (Blue house on road!)
   const houses = [
-    { x: 18, z: -72, floors: 1, wallColor: 0xf1f5f9 },
-    { x: 34, z: -98, floors: 1, wallColor: 0xfde68a },
+    { x: 18, z: -92, floors: 1, wallColor: 0xf1f5f9 },
+    { x: 34, z: -110, floors: 1, wallColor: 0xfde68a },
     // Noya Sikdar Bari (neatly arranged around loop road)
     { x: 102, z: -192, floors: 1, wallColor: 0xfef3c7, label: 'আতাকাঠি নয়া সিকদার বাড়ি' },
     { x: 136, z: -210, floors: 2, wallColor: 0xe2e8f0 },
@@ -928,7 +930,9 @@ export async function createOsmWorld(scene) {
   }
 
   const filteredOsmBuildings = allAutoHouses.filter((b) => {
-    const nearLandmark = landmarks.some((lm) => Math.hypot(b.x - lm.x, b.z - lm.z) < 22);
+    const nearLandmark = landmarks.some((lm) =>
+      Math.hypot(b.x - lm.x, b.z - lm.z) < (lm.type === 'gate' ? 42 : 22)
+    );
     const nearHouse = houses.some((h) => Math.hypot(b.x - h.x, b.z - h.z) < 16);
     const nearRoad = distToSegments(b.x, b.z, roadSegments) < 9.5;
     const inPond = ponds.some((p) => Math.abs(b.x - p.x) < p.w * 0.8 && Math.abs(b.z - p.z) < p.d * 0.8);
