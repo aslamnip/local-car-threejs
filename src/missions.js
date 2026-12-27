@@ -30,11 +30,11 @@ function snapToRoad(x, z, roadSegments) {
 
 export function createMissionManager(scene, landmarks = [], roadSegments = []) {
   const stops = landmarks
-    .filter((lm) => lm.label && lm.type !== 'bridge')
+    .filter((lm) => lm.label && lm.type !== 'bridge' && lm.type !== 'roadsign')
     .map((lm) => {
       const snapped = snapToRoad(lm.x, lm.z, roadSegments);
       return {
-        label: lm.label,
+        label: lm.missionName || lm.label,
         x: snapped.x,
         z: snapped.z,
       };

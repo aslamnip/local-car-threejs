@@ -434,18 +434,20 @@ function updateCamera(dt, carPos, heading) {
   const viewYaw = heading + camYawOffset;
   const sinH = Math.sin(viewYaw);
   const cosH = Math.cos(viewYaw);
+  const isCompactView = window.innerHeight < 540 || window.innerWidth < 768;
 
   if (mode === 'Chase') {
-    const dist = 10.2 * camZoom;
-    const height = (2.2 + Math.sin(camPitchOffset) * 7.5) * camZoom;
+    const dist = (isCompactView ? 7.6 : 9.6) * camZoom;
+    const height = (isCompactView ? 1.8 : 2.1) + Math.sin(camPitchOffset) * (isCompactView ? 4.8 : 6.8) * camZoom;
     camTargetPos.set(carPos.x - sinH * dist, carPos.y + height, carPos.z - cosH * dist);
-    camLookAt.set(carPos.x + sinH * 4, carPos.y + 1.4, carPos.z + cosH * 4);
-    camera.position.lerp(camTargetPos, Math.min(1, dt * (isDraggingCam ? 18 : 7.5)));
+    camLookAt.set(carPos.x + sinH * 4, carPos.y + 1.3, carPos.z + cosH * 4);
+    // Tighter follow lerp so the car stays close & large even at 250 KM/H on mobile
+    camera.position.lerp(camTargetPos, Math.min(1, dt * (isDraggingCam ? 20 : 16)));
   } else if (mode === 'Low') {
-    const dist = 7.2 * camZoom;
-    camTargetPos.set(carPos.x - sinH * dist, carPos.y + 2.0, carPos.z - cosH * dist);
+    const dist = (isCompactView ? 5.8 : 6.8) * camZoom;
+    camTargetPos.set(carPos.x - sinH * dist, carPos.y + 1.85, carPos.z - cosH * dist);
     camLookAt.set(carPos.x + sinH * 6, carPos.y + 1.1, carPos.z + cosH * 6);
-    camera.position.lerp(camTargetPos, Math.min(1, dt * (isDraggingCam ? 18 : 8)));
+    camera.position.lerp(camTargetPos, Math.min(1, dt * (isDraggingCam ? 20 : 16)));
   } else {
     // Exterior Windshield / Hood Glass View (outside front glass over sculpted hood)
     const carSin = Math.sin(heading);
