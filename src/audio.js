@@ -1,5 +1,6 @@
 export function createAudio() {
   let ctx = null;
+  let masterCompressor = null;
   let subOsc = null;
   let midOsc = null;
   let engineFilter = null;
@@ -31,21 +32,30 @@ export function createAudio() {
     ctx = new AudioCtx();
     noiseBuffer = createNoiseBuffer(ctx);
 
-    // Clean, deep, smooth car hum (no harsh sawtooth/pipe whistle/resonance)
+    // Master limiter/compressor so loud car audio stays punchy without clipping
+    masterCompressor = ctx.createDynamicsCompressor();
+    masterCompressor.threshold.value = -10;
+    masterCompressor.knee.value = 12;
+    masterCompressor.ratio.value = 6;
+    masterCompressor.attack.value = 0.005;
+    masterCompressor.release.value = 0.15;
+    masterCompressor.connect(ctx.destination);
+
+    // Clean, deep, loud car hum
     subOsc = ctx.createOscillator();
     midOsc = ctx.createOscillator();
     subOsc.type = 'sine';
     midOsc.type = 'triangle';
-    subOsc.frequency.value = 36;
-    midOsc.frequency.value = 72;
+    subOsc.frequency.value = 40;
+    midOsc.frequency.value = 80;
 
     const midGain = ctx.createGain();
-    midGain.gain.value = 0.25;
+    midGain.gain.value = 0.45;
 
     engineFilter = ctx.createBiquadFilter();
     engineFilter.type = 'lowpass';
-    engineFilter.frequency.value = 150;
-    engineFilter.Q.value = 0.6;
+    engineFilter.frequency.value = 220;
+    engineFilter.Q.value = 0.7;
 
     engineGain = ctx.createGain();
     engineGain.gain.value = 0.0;
@@ -54,7 +64,7 @@ export function createAudio() {
     midOsc.connect(midGain);
     midGain.connect(engineFilter);
     engineFilter.connect(engineGain);
-    engineGain.connect(ctx.destination);
+    engineGain.connect(masterCompressor);
 
     subOsc.start();
     midOsc.start();
@@ -92,16 +102,16 @@ export function createAudio() {
     const gearIndex = Math.min(5, Math.floor(speedKmh / 42));
     const rpmFactor = speedKmh < 3 ? 0.05 : 0.25 + gearSpeed * 0.6 + gearIndex * 0.05;
 
-    const baseFreq = 34 + rpmFactor * 56 + (isAccelerating ? 6 : 0);
+    const baseFreq = 38 + rpmFactor * 64 + (isAccelerating ? 8 : 0);
     subOsc.frequency.setTargetAtTime(baseFreq, now, 0.08);
     midOsc.frequency.setTargetAtTime(baseFreq * 2.0, now, 0.08);
-    engineFilter.frequency.setTargetAtTime(125 + rpmFactor * 180 + (isAccelerating ? 45 : 0), now, 0.09);
+    engineFilter.frequency.setTargetAtTime(180 + rpmFactor * 380 + (isAccelerating ? 90 : 0), now, 0.09);
 
-    const targetVol = 0.15 + rpmFactor * 0.16 + (isAccelerating ? 0.05 : 0);
+    const targetVol = 0.42 + rpmFactor * 0.42 + (isAccelerating ? 0.14 : 0);
     engineGain.gain.setTargetAtTime(targetVol, now, 0.09);
 
     if (rainGain) {
-      const targetRain = season === 'rainy' ? 0.14 : 0;
+      const targetRain = season === 'rainy' ? 0.35 : 0;
       rainGain.gain.setTargetAtTime(targetRain, now, 0.25);
     }
 
@@ -120,12 +130,12 @@ export function createAudio() {
     filter.Q.value = 3.5;
     const gain = ctx.createGain();
     const now = ctx.currentTime;
-    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.setValueAtTime(0.22, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(masterCompressor);
     src.start(now);
     src.stop(now + 0.09);
   }
@@ -139,8 +149,8 @@ export function createAudio() {
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, now);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.24, now + 0.02);
-      gain.gain.setValueAtTime(0.24, now + 0.18);
+      gain.gain.linearRampToValueAtTime(0.55, now + 0.02);
+      gain.gain.setValueAtTime(0.55, now + 0.18);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
 
       const filter = ctx.createBiquadFilter();
@@ -149,7 +159,7 @@ export function createAudio() {
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(masterCompressor);
       osc.start(now);
       osc.stop(now + 0.3);
     });
@@ -164,10 +174,10 @@ export function createAudio() {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now + idx * 0.08);
       gain.gain.setValueAtTime(0.001, now + idx * 0.08);
-      gain.gain.linearRampToValueAtTime(0.26, now + idx * 0.08 + 0.02);
+      gain.gain.linearRampToValueAtTime(0.55, now + idx * 0.08 + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.28);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(masterCompressor);
       osc.start(now + idx * 0.08);
       osc.stop(now + idx * 0.08 + 0.3);
     });
@@ -185,10 +195,10 @@ export function createAudio() {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(100, now);
     osc.frequency.exponentialRampToValueAtTime(30, now + 0.18);
-    gain.gain.setValueAtTime(0.45, now);
+    gain.gain.setValueAtTime(0.85, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(masterCompressor);
     osc.start(now);
     osc.stop(now + 0.24);
   }
