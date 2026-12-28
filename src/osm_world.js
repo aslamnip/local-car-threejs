@@ -1183,7 +1183,6 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'স্পর্শ ট্রেডিং কর্পোরেশন', x: 228, z: -3915, color: '#f97316' },
     { type: 'madrasa', label: 'আইডিয়াল একাডেমিক কেয়ার', x: 280, z: -3955, color: '#8b5cf6' },
     { type: 'shop', label: 'বরিশাল ইব্রাহিম অ্যাম্বুলেন্স', x: 245, z: -3745, color: '#3b82f6' },
-    { type: 'mosque', label: 'বরিশাল জামে মসজিদ', x: 175, z: -3785, color: '#10b981' },
     // Tall White Highway Billboards (sample-style) along roadsides
     { type: 'banner', label: 'আসন্ন নির্বাচনে মেম্বার পদপ্রার্থী বড় ভাইকে দোয়া ও ভোট দিন!', x: -334, z: -3805, bg: '#b91c1c', rotY: 0.4 },
     { type: 'banner', label: 'জননেতা ও প্রিয় লিডার বড় ভাইয়ের পক্ষ থেকে শুভেচ্ছা!', x: 310, z: -3040, bg: '#1d4ed8', rotY: 0.25 },
