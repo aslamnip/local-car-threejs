@@ -730,6 +730,19 @@ export async function createOsmWorld(scene) {
       { x: -44, z: 88 },
       { x: -18, z: 92 },
     ],
+    // Sarder Bari Road (branches North-West from (-96.8, -5.5) west of Jamina School)
+    [
+      { x: -96.8, z: -5.5 },
+      { x: -120, z: -34 },
+      { x: -146, z: -50 },
+      { x: -172, z: -68 },
+      { x: -205, z: -66 },
+      { x: -315, z: -84 },
+      { x: -425, z: -102 },
+      { x: -446, z: -118 },
+      { x: -436, z: -165 },
+      { x: -440, z: -210 },
+    ],
   ];
 
   extraLocalRoads.forEach((pts) => {
@@ -794,6 +807,8 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'জনাব সাইফুল স্টোর', x: 62, z: -19, color: '#f97316' },
     // Sikdar Coaching Center on the North-West side of the road at the end of Jamina School
     { type: 'madrasa', label: 'সিকদার কোচিং সেন্টার', x: -34, z: -34, color: '#8b5cf6' },
+    // Road Signboard at entrance of Sarder Bari Road (like Ali Master Sorok)
+    { type: 'roadsign', label: 'সরদার বাড়ি রোড', x: -112, z: -24, color: '#10b981' },
     // Newly expanded area landmarks from wide Google Maps view
     { type: 'school', floors: 1, label: 'লক্ষীপাশা গভঃ প্রাইমারী স্কুল', x: 662, z: -155, color: '#3b82f6' },
     { type: 'roadsign', label: 'আলী মাস্টার সড়ক', x: 615, z: 195, color: '#10b981' },
@@ -938,8 +953,23 @@ export async function createOsmWorld(scene) {
     { x: 32, z: -610, floors: 1, wallColor: 0xe2e8f0 },
     { x: 64, z: -608, floors: 1, wallColor: 0xf1f5f9 },
     // Additional white-marked & circled rural houses from wide Google Maps view
-    { x: -165, z: -72, floors: 1, wallColor: 0xf1f5f9 },
-    { x: -145, z: -62, floors: 1, wallColor: 0xfde68a },
+    { x: -165, z: -84, floors: 1, wallColor: 0xf1f5f9 },
+    { x: -182, z: -82, floors: 1, wallColor: 0xfde68a },
+    { x: -295, z: -96, floors: 1, wallColor: 0xe2e8f0 },
+    { x: -375, z: -74, floors: 1, wallColor: 0xf1f5f9 },
+    // Sarder Bari (Red-circled houses at the western bend of Sarder Bari Road)
+    {
+      x: -426,
+      z: -86,
+      floors: 1,
+      wallColor: 0xfef3c7,
+      label: 'সর্দার বাড়ি',
+      signBg: '#1e293b',
+      signBorder: '#fbbf24',
+    },
+    { x: -414, z: -84, floors: 1, wallColor: 0xf1f5f9 },
+    { x: -438, z: -82, floors: 1, wallColor: 0xe2e8f0 },
+    { x: -450, z: -218, floors: 1, wallColor: 0xf1f5f9 },
     { x: -195, z: 12, floors: 1, wallColor: 0xe2e8f0 },
     { x: -192, z: 128, floors: 1, wallColor: 0xf1f5f9 },
     { x: -222, z: 175, floors: 1, wallColor: 0xfde68a },
