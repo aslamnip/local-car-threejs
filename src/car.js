@@ -292,6 +292,31 @@ export function createCar(scene, options = {}) {
 
   scene.add(carRoot);
 
+  // Soft radial contact shadow directly under the car so tires always feel planted on asphalt
+  const shadowCanvas = document.createElement('canvas');
+  shadowCanvas.width = 128;
+  shadowCanvas.height = 128;
+  const sctx = shadowCanvas.getContext('2d');
+  const sgrad = sctx.createRadialGradient(64, 64, 14, 64, 64, 62);
+  sgrad.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
+  sgrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.42)');
+  sgrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  sctx.fillStyle = sgrad;
+  sctx.fillRect(0, 0, 128, 128);
+  const contactShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.55, 4.95),
+    new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(shadowCanvas),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    })
+  );
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.03;
+  carRoot.add(contactShadow);
+
   // Load real BMW i8 .glb model asynchronously (procedural car acts as instant fallback)
   const dracoLoader = new DRACOLoader();
   dracoLoader.setDecoderPath('https://unpkg.com/three@0.170.0/examples/jsm/libs/draco/');
@@ -330,7 +355,7 @@ export function createCar(scene, options = {}) {
 
       model.position.x -= scaledCenter.x;
       model.position.z -= scaledCenter.z;
-      model.position.y -= scaledBox.min.y; // Sit tires flush on ground (y = 0)
+      model.position.y -= scaledBox.min.y + 0.025; // Plant tires firmly on asphalt (no floating!)
 
       model.traverse((obj) => {
         if (obj.isMesh) {
@@ -517,7 +542,7 @@ export function createCar(scene, options = {}) {
     state.x = THREE.MathUtils.clamp(state.x, -limit, limit);
     state.z = THREE.MathUtils.clamp(state.z, -limit, limit);
 
-    const y = isFlatWorld ? 0.14 : getDriveSurfaceHeight(state.x, state.z);
+    const y = isFlatWorld ? 0.11 : getDriveSurfaceHeight(state.x, state.z);
     if (!isFlatWorld && y < 0.25) {
       // Shallow water resistance
       state.speed *= 1 - 1.8 * dt;
