@@ -977,7 +977,7 @@ export async function createOsmWorld(scene) {
     { type: 'mosque', label: 'উত্তর ভরপাশা জামে মসজিদ', x: 385, z: -3720, color: '#10b981' },
     { type: 'mosque', label: 'আল মদিনা জামে মসজিদ', x: 540, z: -3415, color: '#10b981' },
     { type: 'shop', label: 'খান কম্পিউটার ল্যাব', x: 595, z: -3445, color: '#3b82f6' },
-    { type: 'minar', label: 'কেন্দ্রীয় শহীদ মিনার, বাকেরগঞ্জ', x: 695, z: -4010, color: '#f8fafc' },
+    { type: 'minar', label: 'কেন্দ্রীয় শহীদ মিনার, বাকেরগঞ্জ', x: 625, z: -4096, color: '#f8fafc' },
     {
       type: 'bridge',
       label: 'বাকেরগঞ্জ ক্যানেল ব্রিজ',
@@ -986,11 +986,26 @@ export async function createOsmWorld(scene) {
       rotationY: Math.atan2(-27, -38.7),
       color: '#0ea5e9',
     },
-    { type: 'school', floors: 3, label: 'সরকারি বাকেরগঞ্জ কলেজ (Bakerganj Govt. College)', x: -320, z: -4080, color: '#ec4899' },
-    { type: 'school', floors: 2, label: 'বাকেরগঞ্জ জেএসইউ মডেল হাই স্কুল', x: 210, z: -3830, color: '#3b82f6' },
-    { type: 'school', floors: 2, label: 'বাকেরগঞ্জ সরকারি বালিকা উচ্চ বিদ্যালয়', x: 635, z: -4095, color: '#ec4899' },
-    { type: 'madrasa', label: 'বাকেরগঞ্জ ইসলামিয়া ফাজিল মাদ্রাসা', x: 480, z: -4035, color: '#10b981' },
+    {
+      type: 'bridge',
+      label: 'বাকেরগঞ্জ থানা ব্রিজ',
+      x: 215,
+      z: -3925,
+      rotationY: 0.14,
+      color: '#0ea5e9',
+    },
+    { type: 'school', floors: 3, label: 'সরকারি বাকেরগঞ্জ কলেজ', x: -320, z: -4080, color: '#ec4899' },
+    { type: 'school', floors: 2, label: 'বাকেরগঞ্জ জেএসইউ মডেল হাই স্কুল', x: 268, z: -3805, color: '#3b82f6' },
+    { type: 'school', floors: 2, label: 'বাকেরগঞ্জ সরকারি বালিকা উচ্চ বিদ্যালয়', x: 615, z: -4028, color: '#ec4899' },
+    { type: 'madrasa', label: 'বাকেরগঞ্জ ইসলামিয়া ফাজিল মাদ্রাসা', x: 480, z: -3985, color: '#10b981' },
     { type: 'school', floors: 1, label: 'এফ আর সি জে ইয়ং টেক স্কুল', x: -205, z: -3735, color: '#3b82f6' },
+    // Bakerganj Police Station, Dak Bunglow & surrounding Bengali landmarks
+    { type: 'hospital', w: 22, d: 12, label: 'বাকেরগঞ্জ পুলিশ স্টেশন', x: 168, z: -3965, color: '#1d4ed8' },
+    { type: 'shop', label: 'বাকেরগঞ্জ ডাকবাংলো', x: 185, z: -3860, color: '#ec4899' },
+    { type: 'shop', label: 'স্পর্শ ট্রেডিং কর্পোরেশন', x: 228, z: -3915, color: '#f97316' },
+    { type: 'madrasa', label: 'আইডিয়াল একাডেমিক কেয়ার', x: 280, z: -3955, color: '#8b5cf6' },
+    { type: 'shop', label: 'বরিশাল ইব্রাহিম অ্যাম্বুলেন্স', x: 245, z: -3745, color: '#3b82f6' },
+    { type: 'mosque', label: 'বরিশাল জামে মসজিদ', x: 175, z: -3785, color: '#10b981' },
     // Tall White Highway Billboards (sample-style) along roadsides
     { type: 'banner', label: 'আসন্ন নির্বাচনে মেম্বার পদপ্রার্থী বড় ভাইকে দোয়া ও ভোট দিন!', x: -334, z: -3805, bg: '#b91c1c', rotY: 0.4 },
     { type: 'banner', label: 'জননেতা ও প্রিয় লিডার বড় ভাইয়ের পক্ষ থেকে শুভেচ্ছা!', x: 46, z: -3310, bg: '#1d4ed8', rotY: 0.25 },
@@ -1056,13 +1071,14 @@ export async function createOsmWorld(scene) {
   // Bakerganj Schools, Colleges & Hospital Compounds with Open Gates + Playgrounds!
   worldGroup.add(buildCompoundWall(-320, -4070, 66, 52, 'south', obstacles)); // Bakerganj Govt. College Compound
   worldGroup.add(buildPlayground(-320, -4055, 34, 22, 'কলেজ মাঠ'));
-  worldGroup.add(buildCompoundWall(210, -3825, 56, 44, 'west', obstacles));   // Bakerganj JSU Model High School
-  worldGroup.add(buildPlayground(210, -3812, 28, 18, 'স্কুল মাঠ'));
-  worldGroup.add(buildCompoundWall(635, -4085, 54, 42, 'south', obstacles)); // Bakerganj Govt Girls School
-  worldGroup.add(buildPlayground(635, -4072, 26, 18, 'বালিকা বিদ্যালয় মাঠ'));
-  worldGroup.add(buildCompoundWall(480, -4035, 44, 34, 'north', obstacles)); // Bakerganj Islamia Fazil Madrasa
+  worldGroup.add(buildCompoundWall(268, -3805, 50, 38, 'west', obstacles));   // Bakerganj JSU Model High School
+  worldGroup.add(buildPlayground(268, -3794, 24, 16, 'স্কুল মাঠ'));
+  worldGroup.add(buildCompoundWall(615, -4028, 50, 36, 'north', obstacles)); // Bakerganj Govt Girls School (South of road)
+  worldGroup.add(buildPlayground(615, -4018, 24, 16, 'বালিকা বিদ্যালয় মাঠ'));
+  worldGroup.add(buildCompoundWall(480, -3985, 44, 34, 'north', obstacles)); // Bakerganj Islamia Fazil Madrasa (South of road)
   worldGroup.add(buildCompoundWall(-205, -3735, 40, 30, 'west', obstacles)); // Fr CJ Young Tech School
   worldGroup.add(buildCompoundWall(997, -3655, 56, 42, 'west', obstacles));  // Upazila Health Complex Compound
+  worldGroup.add(buildCompoundWall(168, -3965, 38, 28, 'east', obstacles));  // Bakerganj Police Station Compound
 
   // Big River Signboard over Bighai River (Eastern Edge of Map)
   const riverSign = createSignboardSprite('River (বিঘাই নদী)', '#0369a1', '#bae6fd');
@@ -1146,6 +1162,7 @@ export async function createOsmWorld(scene) {
     { x: 705, z: 190, floors: 1, wallColor: 0xf1f5f9 },
     { x: 735, z: 205, floors: 1, wallColor: 0xfde68a },
     { x: 1085, z: 285, floors: 1, wallColor: 0xe2e8f0, label: 'এমডি. খলিলুর রহমান' },
+    { x: 188, z: -3815, floors: 2, wallColor: 0xfef3c7, label: 'এ. মান্নান রেসিডেন্স' },
   ];
   houses.forEach((h) => worldGroup.add(buildSimpleHouse(h.x, h.z, h, obstacles)));
 
