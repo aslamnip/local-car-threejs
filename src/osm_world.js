@@ -211,6 +211,22 @@ function buildPond(pond, pondWaterMat) {
   const group = new THREE.Group();
   group.position.set(pond.x, 0.05, pond.z);
 
+  // Grassy/soil bank border
+  if (pond.triangle) {
+    const triShape = new THREE.Shape();
+    triShape.moveTo(-pond.w * 0.5, -pond.d * 0.45);
+    triShape.lineTo(pond.w * 0.5, -pond.d * 0.45);
+    triShape.lineTo(0, pond.d * 0.55);
+    triShape.closePath();
+    const waterGeo = new THREE.ExtrudeGeometry(triShape, { depth: 0.2, bevelEnabled: false });
+    waterGeo.rotateX(Math.PI / 2);
+    const water = new THREE.Mesh(waterGeo, pondWaterMat);
+    water.position.y = 0.12;
+    water.receiveShadow = true;
+    group.add(water);
+    return group;
+  }
+
   const wallMat = new THREE.MeshStandardMaterial({
     color: pond.paved ? 0xcbd5e1 : 0x4d7c0f,
     roughness: 0.78,
@@ -242,9 +258,10 @@ function buildPond(pond, pondWaterMat) {
   return group;
 }
 
-function buildPlayground(x, z, w, d, labelText = 'খেলার মাঠ') {
+function buildPlayground(x, z, w, d, labelText = 'খেলার মাঠ', extra = {}) {
   const group = new THREE.Group();
   group.position.set(x, 0.04, z);
+  const item = extra;
 
   // Lush mowed turf
   const turf = new THREE.Mesh(
@@ -290,6 +307,21 @@ function buildPlayground(x, z, w, d, labelText = 'খেলার মাঠ') {
     group.add(p1, p2, bar);
   });
 
+  if (item.helipad) {
+    const padRing = new THREE.Mesh(new THREE.RingGeometry(4.5, 5.2, 24), lineMat);
+    padRing.rotation.x = -Math.PI / 2;
+    padRing.position.set(0, 0.06, 0);
+    const hLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 4.4), lineMat);
+    hLeft.rotation.x = -Math.PI / 2;
+    hLeft.position.set(-1.5, 0.06, 0);
+    const hRight = hLeft.clone();
+    hRight.position.x = 1.5;
+    const hBar = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.9), lineMat);
+    hBar.rotation.x = -Math.PI / 2;
+    hBar.position.set(0, 0.06, 0);
+    group.add(padRing, hLeft, hRight, hBar);
+  }
+
   const sign = createSignboardSprite(labelText, '#14532d', '#86efac');
   sign.position.set(0, 6.2, 0);
   group.add(sign);
@@ -300,6 +332,22 @@ function buildPlayground(x, z, w, d, labelText = 'খেলার মাঠ') {
 // Compound Boundary Wall with Drive-In Entrance Gate (for Schools & Madrasa)
 function buildCompoundWall(cx, cz, w, d, gateSide, obstacles) {
   const group = new THREE.Group();
+  // Grassy/soil bank border
+  if (pond.triangle) {
+    const triShape = new THREE.Shape();
+    triShape.moveTo(-pond.w * 0.5, -pond.d * 0.45);
+    triShape.lineTo(pond.w * 0.5, -pond.d * 0.45);
+    triShape.lineTo(0, pond.d * 0.55);
+    triShape.closePath();
+    const waterGeo = new THREE.ExtrudeGeometry(triShape, { depth: 0.2, bevelEnabled: false });
+    waterGeo.rotateX(Math.PI / 2);
+    const water = new THREE.Mesh(waterGeo, pondWaterMat);
+    water.position.y = 0.12;
+    water.receiveShadow = true;
+    group.add(water);
+    return group;
+  }
+
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.75 });
   const pillarMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.55 });
   const h = 2.1;
@@ -439,7 +487,7 @@ function buildLandmarkStructure(item, obstacles) {
     const isThreeStory = item.floors === 3;
     const width = isThreeStory ? 28 : 20;
     const height = isThreeStory ? 11.4 : 6.2;
-    const wallColor = isThreeStory ? 0xf472b6 : 0xfef3c7;
+    const wallColor = item.whitePink ? 0xfdf2f8 : isThreeStory ? 0xf472b6 : 0xfef3c7;
 
     const wall = new THREE.Mesh(
       new THREE.BoxGeometry(width, height, 10.5),
@@ -451,12 +499,13 @@ function buildLandmarkStructure(item, obstacles) {
     group.add(wall);
 
     if (isThreeStory) {
-      const ledgeMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.6 });
+      const ledgeColor = item.whitePink ? 0xf472b6 : 0xfdf2f8;
+      const ledgeMat = new THREE.MeshStandardMaterial({ color: ledgeColor, roughness: 0.6 });
       const winMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.4 });
       for (let f = 0; f < 3; f++) {
         const floorY = 1.9 + f * 3.6;
-        const ledge = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 0.28, 11.1), ledgeMat);
-        ledge.position.y = f * 3.6 + 0.15;
+        const ledge = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 0.35, 11.1), ledgeMat);
+        ledge.position.y = f * 3.6 + 0.18;
         group.add(ledge);
 
         for (let w = -10; w <= 10; w += 4) {
@@ -670,6 +719,101 @@ function buildLandmarkStructure(item, obstacles) {
     const sign = createSignboardSprite(item.label, '#0369a1', '#e0f2fe');
     sign.position.set(0, 6.5, 0);
     group.add(sign);
+  } else if (item.type === 'fuel') {
+    // Realistic Petrol Pump / Filling Station (Canopy, 4 Pillars, Fuel Dispensers, Office)
+    const canopyMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.4, metalness: 0.3 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(16, 1.1, 10), canopyMat);
+    canopy.position.set(0, 5.2, 0);
+    canopy.castShadow = true;
+    const band = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.35, 10.2), trimMat);
+    band.position.set(0, 5.2, 0);
+    group.add(canopy, band);
+
+    [
+      [-6.5, -3.6],
+      [6.5, -3.6],
+      [-6.5, 3.6],
+      [6.5, 3.6],
+    ].forEach(([px, pz]) => {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 5.0, 10), pillarMat);
+      p.position.set(px, 2.5, pz);
+      p.castShadow = true;
+      group.add(p);
+    });
+
+    // Two Fuel Pump Dispensers
+    [-2.8, 2.8].forEach((fx) => {
+      const pump = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 1.9, 0.7),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+      );
+      pump.position.set(fx, 0.95, 0);
+      group.add(pump);
+    });
+
+    // Station Office behind canopy
+    const office = new THREE.Mesh(
+      new THREE.BoxGeometry(10, 3.6, 5.5),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 })
+    );
+    office.position.set(0, 1.8, -8.5);
+    office.castShadow = true;
+    group.add(office);
+
+    const sign = createSignboardSprite(item.label, '#1e3a8a', '#facc15');
+    sign.position.set(0, 8.4, 0);
+    group.add(sign);
+    obstacles.push({ x: item.x, z: item.z - 8.5, radius: 5.5 });
+  } else if (item.type === 'fire') {
+    // 2-story Red Fire Service & Civil Defense Station
+    const wall = new THREE.Mesh(
+      new THREE.BoxGeometry(20, 7.6, 12),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.65 })
+    );
+    wall.position.y = 3.8;
+    wall.castShadow = true;
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(21, 0.6, 13),
+      new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.6 })
+    );
+    roof.position.y = 7.9;
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.5 });
+    [-4.5, 4.5].forEach((dx) => {
+      const bay = new THREE.Mesh(new THREE.BoxGeometry(5.5, 3.8, 0.25), doorMat);
+      bay.position.set(dx, 1.9, 6.1);
+      group.add(bay);
+    });
+    group.add(wall, roof);
+    const sign = createSignboardSprite(item.label, '#7f1d1d', '#fef08a');
+    sign.position.set(0, 11.2, 0);
+    group.add(sign);
+    obstacles.push({ x: item.x, z: item.z, radius: 11 });
+  } else if (item.type === 'supermarket') {
+    // Long 2-story Bakerganj Pouro Super Market (Image 3 style)
+    const wall = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 7.4, 42),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.72 })
+    );
+    wall.position.y = 3.7;
+    wall.castShadow = true;
+    const band = new THREE.Mesh(
+      new THREE.BoxGeometry(14.5, 0.45, 42.5),
+      new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.5 })
+    );
+    band.position.y = 3.8;
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(15, 0.6, 43),
+      new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.55 })
+    );
+    roof.position.y = 7.7;
+    group.add(wall, band, roof);
+    const sign = createSignboardSprite(item.label, '#1e3a8a', '#93c5fd');
+    sign.position.set(0, 11.0, 0);
+    group.add(sign);
+    obstacles.push({ x: item.x, z: item.z, radius: 18 });
   } else if (item.type === 'banner') {
     // Tall White Highway Billboard matching the user's sample image (9.5m x 6.8m white board high on steel poles)
     const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.35 });
@@ -865,6 +1009,13 @@ export async function createOsmWorld(scene) {
       { x: -436, z: -165 },
       { x: -440, z: -210 },
     ],
+    // Ratna Amin Mohila College Road (branches East near Bakerganj Pouro Super Market)
+    [
+      { x: 238, z: -3340 },
+      { x: 345, z: -3340 },
+      { x: 395, z: -3385 },
+      { x: 425, z: -3435 },
+    ],
   ];
 
   extraLocalRoads.forEach((pts) => {
@@ -888,12 +1039,18 @@ export async function createOsmWorld(scene) {
     { x: -22, z: 58, w: 24, d: 20, paved: false },  // Pond on the LEFT (east) side of Hasnaina Mosque road
     { x: 102, z: -220, w: 14, d: 12, paved: true }, // Noya Sikdar Bari central pond
     { x: -34, z: -258, w: 26, d: 20, paved: true }, // Large paved pond in front of Boro Sikdar Bari & Mosque
+    { x: 325, z: -2090, w: 12, d: 9, paved: true },  // Pond inside Ruhitarpar Primary School
+    { x: 368, z: -2565, w: 18, d: 28, paved: true }, // Blue pond in front of Helipad Mini Stadium
+    { x: 190, z: -3310, w: 46, d: 44, triangle: true }, // 3-corner large blue pond near Bakerganj Super Market
   ];
   ponds.forEach((p) => worldGroup.add(buildPond(p, pondWaterMat)));
 
   // Playground / Football Field on the RIGHT (west) side of Hasnaina Mosque Road
   const playground = { x: -72, z: 52, w: 26, d: 22 };
   worldGroup.add(buildPlayground(playground.x, playground.z, playground.w, playground.d));
+  // Ruhitarpar Primary School Field & Helipad Mini Stadium
+  worldGroup.add(buildPlayground(348, -2082, 22, 16, 'স্কুল মাঠ'));
+  worldGroup.add(buildPlayground(425, -2565, 58, 44, 'হ্যালিপ্যাড মিনি স্টেডিয়াম', { helipad: true }));
 
   // Major Landmarks
   const landmarks = [
@@ -946,17 +1103,28 @@ export async function createOsmWorld(scene) {
     { type: 'union', label: 'ভারপাশা ইউনিয়ন পরিষদ (Varpasha Union Porishod)', x: 770, z: 185, color: '#be123c' },
     { type: 'mosque', label: 'খাঁন বাড়ি জামে মসজিদ', x: 698, z: 385, color: '#10b981' },
     { type: 'madrasa', label: 'MTW Lokhipasa 1 Piped Water', x: 845, z: 365, color: '#0ea5e9' },
-    // Varpasha Bottola & North N8 Landmarks (from Google Maps)
+    // Bhangapul Bridge, Jomaddar Bari Road & Bhangapul Road (Image 1)
+    { type: 'bridge', label: 'ভাঙ্গাপুল ব্রিজ', x: 650, z: -610, rotationY: 0.04, color: '#0ea5e9' },
+    { type: 'roadsign', label: 'জোমাদ্দার বাড়ি রোড', x: 634, z: -650, color: '#10b981' },
+    { type: 'roadsign', label: 'ভাঙ্গাপুল রোড', x: 668, z: -616, color: '#10b981' },
+    // Varpasha Bottola, Bridge south of Banyan trees, Mishu Filling Station (East of N8 + North of Fiha Bricks Lane) & Ruhitarpar School
+    { type: 'bridge', label: 'ভরপাশা ব্রিজ', x: 515, z: -1790, rotationY: -0.2, color: '#0ea5e9' },
     { type: 'shop', label: 'ভরপাশা বটতলা', x: 522, z: -1855, color: '#f97316' },
     { type: 'shop', label: 'রয়্যাল এন্টারপ্রাইজ (RFC)', x: 524, z: -1800, color: '#f97316' },
-    { type: 'shop', label: 'মিশু ফিলিং স্টেশন', x: 432, z: -2087, color: '#3b82f6' },
+    { type: 'fuel', label: 'মিশু ফিলিং স্টেশন', x: 472, z: -2142, color: '#3b82f6' },
+    { type: 'roadsign', label: 'ফিহা ব্রিকস লেন', x: 462, z: -2112, color: '#10b981' },
+    { type: 'school', floors: 1, label: 'রুহিতারপাড় প্রাইমারি স্কুল', x: 345, z: -2065, color: '#3b82f6' },
+    { type: 'fire', label: 'ফায়ার সার্ভিস ও সিভিল ডিফেন্স স্টেশন', x: 398, z: -2425, color: '#dc2626' },
     { type: 'mosque', label: 'তালুকদার বাড়ি জামে মসজিদ, ভরপাশা', x: 780, z: -1830, color: '#10b981' },
     { type: 'school', floors: 1, label: 'দক্ষিণ ভরপাশা সরকারি প্রাথমিক বিদ্যালয়', x: 190, z: -1780, color: '#3b82f6' },
     { type: 'mosque', label: 'বিশ্বাস বাড়ি নতুন মসজিদ', x: 240, z: -2520, color: '#10b981' },
     { type: 'mosque', label: 'এ বি তালুকদার জামে মসজিদ', x: 880, z: -2380, color: '#10b981' },
-    // Bakerganj Area Landmarks, Schools, Colleges, Hospitals, Clinics & Canal Bridge (from Google Maps)
+    // Bakerganj Area Landmarks, Pouro Super Market (2-story East of road, no banner), Ratna Amin Mohila College & Gate
     { type: 'roadsign', label: 'সঙ্গীতা', x: 145, z: -3180, color: '#facc15' },
-    { type: 'shop', label: 'বাকেরগঞ্জ সুপার মার্কেট', x: 28, z: -3320, color: '#3b82f6' },
+    { type: 'supermarket', label: 'বাকেরগঞ্জ পৌর সুপার মার্কেট', x: 262, z: -3340, color: '#3b82f6' },
+    { type: 'roadsign', label: 'রত্ন আমিন মহিলা কলেজ রোড', x: 256, z: -3354, color: '#ec4899' },
+    { type: 'gate', label: 'রত্ন আমিন মহিলা কলেজ গেট', x: 274, z: -3340, rotationY: Math.PI / 2, color: '#ec4899' },
+    { type: 'school', floors: 3, whitePink: true, label: 'রত্ন আমিন মহিলা কলেজ', x: 410, z: -3465, color: '#ec4899' },
     { type: 'shop', label: 'সুন্দরবন কুরিয়ার সার্ভিস, বাকেরগঞ্জ', x: -165, z: -3580, color: '#f97316' },
     { type: 'shop', label: 'পাঠাও কুরিয়ার বাকেরগঞ্জ হাব', x: -110, z: -3610, color: '#ef4444' },
     { type: 'shop', label: 'স্টেডফাস্ট কুরিয়ার (Bakerganj Hub)', x: -55, z: -3425, color: '#0ea5e9' },
@@ -1008,7 +1176,7 @@ export async function createOsmWorld(scene) {
     { type: 'mosque', label: 'বরিশাল জামে মসজিদ', x: 175, z: -3785, color: '#10b981' },
     // Tall White Highway Billboards (sample-style) along roadsides
     { type: 'banner', label: 'আসন্ন নির্বাচনে মেম্বার পদপ্রার্থী বড় ভাইকে দোয়া ও ভোট দিন!', x: -334, z: -3805, bg: '#b91c1c', rotY: 0.4 },
-    { type: 'banner', label: 'জননেতা ও প্রিয় লিডার বড় ভাইয়ের পক্ষ থেকে শুভেচ্ছা!', x: 46, z: -3310, bg: '#1d4ed8', rotY: 0.25 },
+    { type: 'banner', label: 'জননেতা ও প্রিয় লিডার বড় ভাইয়ের পক্ষ থেকে শুভেচ্ছা!', x: 310, z: -3040, bg: '#1d4ed8', rotY: 0.25 },
     { type: 'banner', label: 'গর্তমুক্ত রাস্তা চাই — ইজিবাইক ও অটো চালক ঐক্য পরিষদ!', x: 525, z: -1835, bg: '#047857', rotY: 0.15 },
     { type: 'banner', label: 'প্রিয় লিডারের সালাম নিন — চা-সিঙ্গারা ফ্রি (শুধু স্বপ্নে!)', x: 652, z: 120, bg: '#7e22ce', rotY: -0.2 },
     { type: 'banner', label: 'ভোট দিলে রাস্তা চওড়া হবে, না দিলেও গাড়ি চলবে — মেম্বার পদপ্রার্থী', x: 18, z: -38, bg: '#c2410c', rotY: 0 },
@@ -1079,6 +1247,8 @@ export async function createOsmWorld(scene) {
   worldGroup.add(buildCompoundWall(-205, -3735, 40, 30, 'west', obstacles)); // Fr CJ Young Tech School
   worldGroup.add(buildCompoundWall(997, -3655, 56, 42, 'west', obstacles));  // Upazila Health Complex Compound
   worldGroup.add(buildCompoundWall(168, -3965, 38, 28, 'east', obstacles));  // Bakerganj Police Station Compound
+  worldGroup.add(buildCompoundWall(342, -2075, 44, 34, 'south', obstacles)); // Ruhitarpar Primary School Compound
+  worldGroup.add(buildCompoundWall(410, -3465, 48, 36, 'south', obstacles)); // Ratna Amin Mohila College Compound
 
   // Big River Signboard over Bighai River (Eastern Edge of Map)
   const riverSign = createSignboardSprite('River (বিঘাই নদী)', '#0369a1', '#bae6fd');
@@ -1323,6 +1493,24 @@ export async function createOsmWorld(scene) {
     trunkInst.setMatrixAt(placedTrees, dummy.matrix);
     foliageInst.setMatrixAt(placedTrees, dummy.matrix);
     obstacles.push({ x: pt.x, z: pt.z, radius: 0.85 });
+    placedTrees++;
+  });
+
+  // 4 Large Banyan Trees (বটগাছ) on both sides of Varpasha Bottola (z ≈ -1855)
+  const banyanCoords = [
+    { x: 486, z: -1845 },
+    { x: 486, z: -1868 },
+    { x: 518, z: -1845 },
+    { x: 518, z: -1868 },
+  ];
+  banyanCoords.forEach((bc) => {
+    dummy.position.set(bc.x, 0, bc.z);
+    dummy.rotation.set(0, bc.z, 0);
+    dummy.scale.set(2.1, 1.85, 2.1);
+    dummy.updateMatrix();
+    trunkInst.setMatrixAt(placedTrees, dummy.matrix);
+    foliageInst.setMatrixAt(placedTrees, dummy.matrix);
+    obstacles.push({ x: bc.x, z: bc.z, radius: 1.5 });
     placedTrees++;
   });
 

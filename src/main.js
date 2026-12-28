@@ -590,10 +590,10 @@ function animate(now) {
   weather.update(dt, carInfo.position, elapsed);
   updateCamera(dt, carInfo.position, carInfo.heading);
 
-  // Refuel at Mishu Filling Station (x: 432, z: -2087)
+  // Refuel at Mishu Filling Station (x: 472, z: -2142)
   if (mapMode === 'osm' && isPlaying && car.state.fuel < 95) {
-    const distFuel = Math.hypot(carInfo.position.x - 432, carInfo.position.z - -2087);
-    if (distFuel < 18) {
+    const distFuel = Math.hypot(carInfo.position.x - 472, carInfo.position.z - -2142);
+    if (distFuel < 24) {
       if (missions && missions.spendTk(20)) {
         car.state.fuel = 100;
         audio.playCashChime();
