@@ -298,6 +298,9 @@ export function createCar(scene, options = {}) {
   const gltfLoader = new GLTFLoader();
   gltfLoader.setDRACOLoader(dracoLoader);
 
+  let selectedPaintHex = '#ff5e1a';
+  const bmwPaintMaterials = [];
+
   gltfLoader.load(
     './src/bmw_i8.glb',
     (gltf) => {
@@ -333,11 +336,27 @@ export function createCar(scene, options = {}) {
         if (obj.isMesh) {
           obj.castShadow = true;
           obj.receiveShadow = true;
-          if (obj.material && 'envMapIntensity' in obj.material) {
-            obj.material.envMapIntensity = 1.4;
-          }
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((mat) => {
+            if (!mat) return;
+            if ('envMapIntensity' in mat) mat.envMapIntensity = 1.4;
+            const n = (mat.name || '').toLowerCase();
+            const isExcluded = /glass|window|tire|tyre|wheel|rim|chrome|light|lamp|black|interior|seat|grille/.test(n);
+            const isLightBody = mat.color && mat.color.r > 0.55 && mat.color.g > 0.55 && mat.color.b > 0.55;
+            if (!isExcluded && (n.includes('paint') || n.includes('body') || isLightBody)) {
+              if (!bmwPaintMaterials.includes(mat)) bmwPaintMaterials.push(mat);
+            }
+          });
         }
       });
+
+      // Apply user's selected paint swatch if changed before/after load
+      if (selectedPaintHex !== '#f1f5f9') {
+        bmwPaintMaterials.forEach((m) => {
+          m.color.set(selectedPaintHex);
+          m.needsUpdate = true;
+        });
+      }
 
       // Hide procedural fallback body, light bars & wheels (keep SpotLights active!)
       bodyMesh.visible = false;
@@ -403,7 +422,12 @@ export function createCar(scene, options = {}) {
   resetPosition();
 
   function setPaintColor(hex) {
+    selectedPaintHex = hex;
     bodyMat.color.set(hex);
+    bmwPaintMaterials.forEach((m) => {
+      m.color.set(hex);
+      m.needsUpdate = true;
+    });
   }
 
   function update(dt, input, isDark, obstacles = [], isBlockedByWater = null) {
