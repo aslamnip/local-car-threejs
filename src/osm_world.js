@@ -214,12 +214,13 @@ function buildPond(pond, pondWaterMat) {
   // Grassy/soil bank border
   if (pond.triangle) {
     const triShape = new THREE.Shape();
+    // Pointing South (+Z) to fit cleanly in the Bakerganj Choumatha wedge
     triShape.moveTo(-pond.w * 0.5, -pond.d * 0.45);
     triShape.lineTo(pond.w * 0.5, -pond.d * 0.45);
     triShape.lineTo(0, pond.d * 0.55);
     triShape.closePath();
     const waterGeo = new THREE.ExtrudeGeometry(triShape, { depth: 0.2, bevelEnabled: false });
-    waterGeo.rotateX(Math.PI / 2);
+    waterGeo.rotateX(-Math.PI / 2);
     const water = new THREE.Mesh(waterGeo, pondWaterMat);
     water.position.y = 0.12;
     water.receiveShadow = true;
@@ -682,26 +683,38 @@ function buildLandmarkStructure(item, obstacles) {
     group.add(sign);
     obstacles.push({ x: item.x, z: item.z, radius: 5.5 });
   } else if (item.type === 'bridge') {
-    // Canal water running beneath the bridge + concrete bridge railings on both sides
     const rotY = item.rotationY || 0;
     group.rotation.y = rotY;
-    const canal = new THREE.Mesh(
-      new THREE.BoxGeometry(110, 0.08, 22),
-      new THREE.MeshPhysicalMaterial({ color: 0x0284c7, roughness: 0.1, clearcoat: 0.9 })
-    );
-    canal.position.set(0, 0.04, 0);
-    group.add(canal);
-
     const railMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
-    [-8.5, 8.5].forEach((rx) => {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.3, 46), railMat);
-      rail.position.set(rx, 0.7, 0);
-      rail.castShadow = true;
-      group.add(rail);
-    });
+
+    if (item.smallBridge) {
+      // Small rural culvert/bridge: spaced pillars/short rails on both sides (NO canal)
+      [-8.2, 8.2].forEach((rx) => {
+        [-5, 0, 5].forEach((rz) => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.15, 2.2), railMat);
+          post.position.set(rx, 0.58, rz);
+          post.castShadow = true;
+          group.add(post);
+        });
+      });
+    } else {
+      const canal = new THREE.Mesh(
+        new THREE.BoxGeometry(110, 0.08, 22),
+        new THREE.MeshPhysicalMaterial({ color: 0x0284c7, roughness: 0.1, clearcoat: 0.9 })
+      );
+      canal.position.set(0, 0.04, 0);
+      group.add(canal);
+
+      [-8.5, 8.5].forEach((rx) => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.3, 46), railMat);
+        rail.position.set(rx, 0.7, 0);
+        rail.castShadow = true;
+        group.add(rail);
+      });
+    }
 
     const sign = createSignboardSprite(item.label, '#0369a1', '#e0f2fe');
-    sign.position.set(0, 6.5, 0);
+    sign.position.set(0, 5.8, 0);
     group.add(sign);
   } else if (item.type === 'fuel') {
     // Realistic Petrol Pump / Filling Station (Canopy, 4 Pillars, Fuel Dispensers, Office)
@@ -993,12 +1006,12 @@ export async function createOsmWorld(scene) {
       { x: -436, z: -165 },
       { x: -440, z: -210 },
     ],
-    // Ratna Amin Mohila College Road (branches East near Bakerganj Pouro Super Market)
+    // Ratna Amin Mohila College Road (branches East right by Bakerganj Pouro Super Market)
     [
-      { x: 238, z: -3340 },
-      { x: 345, z: -3340 },
-      { x: 395, z: -3385 },
-      { x: 425, z: -3435 },
+      { x: 245, z: -3145 },
+      { x: 345, z: -3145 },
+      { x: 395, z: -3190 },
+      { x: 425, z: -3240 },
     ],
   ];
 
@@ -1023,9 +1036,9 @@ export async function createOsmWorld(scene) {
     { x: -22, z: 58, w: 24, d: 20, paved: false },  // Pond on the LEFT (east) side of Hasnaina Mosque road
     { x: 102, z: -220, w: 14, d: 12, paved: true }, // Noya Sikdar Bari central pond
     { x: -34, z: -258, w: 26, d: 20, paved: true }, // Large paved pond in front of Boro Sikdar Bari & Mosque
-    { x: 325, z: -2090, w: 12, d: 9, paved: true },  // Pond inside Ruhitarpar Primary School
+    { x: 386, z: -2132, w: 11, d: 8, paved: true },  // Pond inside Ruhitarpar Primary School (NW corner)
     { x: 368, z: -2565, w: 18, d: 28, paved: true }, // Blue pond in front of Helipad Mini Stadium
-    { x: 190, z: -3310, w: 46, d: 44, triangle: true }, // 3-corner large blue pond near Bakerganj Super Market
+    { x: 186, z: -3165, w: 46, d: 52, triangle: true }, // 3-corner large blue pond in Bakerganj Choumatha wedge
   ];
   ponds.forEach((p) => worldGroup.add(buildPond(p, pondWaterMat)));
 
@@ -1033,7 +1046,7 @@ export async function createOsmWorld(scene) {
   const playground = { x: -72, z: 52, w: 26, d: 22 };
   worldGroup.add(buildPlayground(playground.x, playground.z, playground.w, playground.d));
   // Ruhitarpar Primary School Field & Helipad Mini Stadium
-  worldGroup.add(buildPlayground(348, -2082, 22, 16, 'স্কুল মাঠ'));
+  worldGroup.add(buildPlayground(408, -2120, 20, 14, 'স্কুল মাঠ'));
   worldGroup.add(buildPlayground(425, -2565, 58, 44, 'হ্যালিপ্যাড মিনি স্টেডিয়াম', { helipad: true }));
 
   // Major Landmarks
@@ -1087,28 +1100,33 @@ export async function createOsmWorld(scene) {
     { type: 'union', label: 'ভারপাশা ইউনিয়ন পরিষদ (Varpasha Union Porishod)', x: 770, z: 185, color: '#be123c' },
     { type: 'mosque', label: 'খাঁন বাড়ি জামে মসজিদ', x: 698, z: 385, color: '#10b981' },
     { type: 'madrasa', label: 'MTW Lokhipasa 1 Piped Water', x: 845, z: 365, color: '#0ea5e9' },
-    // Bhangapul Bridge, Jomaddar Bari Road & Bhangapul Road (Image 1)
-    { type: 'bridge', label: 'ভাঙ্গাপুল ব্রিজ', x: 650, z: -610, rotationY: 0.04, color: '#0ea5e9' },
-    { type: 'roadsign', label: 'জোমাদ্দার বাড়ি রোড', x: 634, z: -650, color: '#10b981' },
-    { type: 'roadsign', label: 'ভাঙ্গাপুল রোড', x: 668, z: -616, color: '#10b981' },
-    // Varpasha Bottola, Bridge south of Banyan trees, Mishu Filling Station (East of N8 + North of Fiha Bricks Lane) & Ruhitarpar School
-    { type: 'bridge', label: 'ভরপাশা ব্রিজ', x: 515, z: -1790, rotationY: -0.2, color: '#0ea5e9' },
+    // Bhangapul Bridge (small culvert, no canal), Bhangapul Road (WEST) & Jomaddar Bari Road (EAST)
+    { type: 'bridge', smallBridge: true, label: 'ভাঙ্গাপুল ব্রিজ', x: 650, z: -610, rotationY: 0.04, color: '#0ea5e9' },
+    { type: 'roadsign', label: 'ভাঙ্গাপুল রোড', x: 634, z: -650, color: '#10b981' },
+    { type: 'roadsign', label: 'জোমাদ্দার বাড়ি রোড', x: 668, z: -616, color: '#10b981' },
+    // Varpasha Bottola, Small Bridge south of Banyan trees (no canal), Mishu Filling Station & Ruhitarpar School (NW corner)
+    { type: 'bridge', smallBridge: true, label: 'ভরপাশা ব্রিজ', x: 515, z: -1790, rotationY: -0.2, color: '#0ea5e9' },
     { type: 'shop', label: 'ভরপাশা বটতলা', x: 522, z: -1855, color: '#f97316' },
     { type: 'shop', label: 'রয়্যাল এন্টারপ্রাইজ (RFC)', x: 524, z: -1800, color: '#f97316' },
     { type: 'fuel', label: 'মিশু ফিলিং স্টেশন', x: 472, z: -2142, color: '#3b82f6' },
     { type: 'roadsign', label: 'ফিহা ব্রিকস লেন', x: 462, z: -2112, color: '#10b981' },
-    { type: 'school', floors: 1, label: 'রুহিতারপাড় প্রাইমারি স্কুল', x: 345, z: -2065, color: '#3b82f6' },
+    { type: 'school', floors: 1, label: 'রুহিতারপাড় প্রাইমারি স্কুল', x: 405, z: -2125, color: '#3b82f6' },
     { type: 'fire', label: 'ফায়ার সার্ভিস ও সিভিল ডিফেন্স স্টেশন', x: 398, z: -2425, color: '#dc2626' },
     { type: 'mosque', label: 'তালুকদার বাড়ি জামে মসজিদ, ভরপাশা', x: 780, z: -1830, color: '#10b981' },
     { type: 'school', floors: 1, label: 'দক্ষিণ ভরপাশা সরকারি প্রাথমিক বিদ্যালয়', x: 190, z: -1780, color: '#3b82f6' },
     { type: 'mosque', label: 'বিশ্বাস বাড়ি নতুন মসজিদ', x: 240, z: -2520, color: '#10b981' },
     { type: 'mosque', label: 'এ বি তালুকদার জামে মসজিদ', x: 880, z: -2380, color: '#10b981' },
-    // Bakerganj Area Landmarks, Pouro Super Market (2-story East of road, no banner), Ratna Amin Mohila College & Gate
+    // Bakerganj Choumatha, Pouro Super Market (aligned with 3-corner pond), Ratna Amin Mohila College & neighbors
     { type: 'roadsign', label: 'সঙ্গীতা', x: 145, z: -3180, color: '#facc15' },
-    { type: 'supermarket', label: 'বাকেরগঞ্জ পৌর সুপার মার্কেট', x: 262, z: -3340, color: '#3b82f6' },
-    { type: 'roadsign', label: 'রত্ন আমিন মহিলা কলেজ রোড', x: 256, z: -3354, color: '#ec4899' },
-    { type: 'gate', label: 'রত্ন আমিন মহিলা কলেজ গেট', x: 274, z: -3340, rotationY: Math.PI / 2, color: '#ec4899' },
-    { type: 'school', floors: 3, whitePink: true, label: 'রত্ন আমিন মহিলা কলেজ', x: 410, z: -3465, color: '#ec4899' },
+    { type: 'shop', label: 'বাকেরগঞ্জ চৌমাথা', x: 272, z: -2995, color: '#f97316' },
+    { type: 'supermarket', label: 'বাকেরগঞ্জ পৌর সুপার মার্কেট', x: 262, z: -3145, color: '#3b82f6' },
+    { type: 'roadsign', label: 'রত্ন আমিন মহিলা কলেজ রোড', x: 260, z: -3158, color: '#ec4899' },
+    { type: 'gate', label: 'রত্ন আমিন মহিলা কলেজ গেট', x: 278, z: -3145, rotationY: Math.PI / 2, color: '#ec4899' },
+    { type: 'school', floors: 3, whitePink: true, label: 'রত্ন আমিন মহিলা কলেজ', x: 405, z: -3280, color: '#ec4899' },
+    { type: 'madrasa', label: 'বাকেরগঞ্জ পল্লী বিদ্যুৎ সমিতি', x: 425, z: -3060, color: '#3b82f6' },
+    { type: 'madrasa', label: 'বাকেরগঞ্জ দারুল উলুম মাদ্রাসা', x: 430, z: -2995, color: '#10b981' },
+    { type: 'mosque', label: 'বাইতুশ শরীফ জামে মসজিদ', x: 95, z: -3065, color: '#10b981' },
+    { type: 'shop', label: 'শিকদার ফার্নিচার', x: 65, z: -3150, color: '#f97316' },
     { type: 'shop', label: 'সুন্দরবন কুরিয়ার সার্ভিস, বাকেরগঞ্জ', x: -165, z: -3580, color: '#f97316' },
     { type: 'shop', label: 'পাঠাও কুরিয়ার বাকেরগঞ্জ হাব', x: -110, z: -3610, color: '#ef4444' },
     { type: 'shop', label: 'স্টেডফাস্ট কুরিয়ার (Bakerganj Hub)', x: -55, z: -3425, color: '#0ea5e9' },
@@ -1231,8 +1249,8 @@ export async function createOsmWorld(scene) {
   worldGroup.add(buildCompoundWall(-205, -3735, 40, 30, 'west', obstacles)); // Fr CJ Young Tech School
   worldGroup.add(buildCompoundWall(997, -3655, 56, 42, 'west', obstacles));  // Upazila Health Complex Compound
   worldGroup.add(buildCompoundWall(168, -3965, 38, 28, 'east', obstacles));  // Bakerganj Police Station Compound
-  worldGroup.add(buildCompoundWall(342, -2075, 44, 34, 'south', obstacles)); // Ruhitarpar Primary School Compound
-  worldGroup.add(buildCompoundWall(410, -3465, 48, 36, 'south', obstacles)); // Ratna Amin Mohila College Compound
+  worldGroup.add(buildCompoundWall(403, -2125, 42, 30, 'south', obstacles)); // Ruhitarpar Primary School Compound (NW corner)
+  worldGroup.add(buildCompoundWall(405, -3280, 48, 36, 'south', obstacles)); // Ratna Amin Mohila College Compound
 
   // Big River Signboard over Bighai River (Eastern Edge of Map)
   const riverSign = createSignboardSprite('River (বিঘাই নদী)', '#0369a1', '#bae6fd');
