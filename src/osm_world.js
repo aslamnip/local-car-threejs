@@ -332,22 +332,6 @@ function buildPlayground(x, z, w, d, labelText = 'খেলার মাঠ', ex
 // Compound Boundary Wall with Drive-In Entrance Gate (for Schools & Madrasa)
 function buildCompoundWall(cx, cz, w, d, gateSide, obstacles) {
   const group = new THREE.Group();
-  // Grassy/soil bank border
-  if (pond.triangle) {
-    const triShape = new THREE.Shape();
-    triShape.moveTo(-pond.w * 0.5, -pond.d * 0.45);
-    triShape.lineTo(pond.w * 0.5, -pond.d * 0.45);
-    triShape.lineTo(0, pond.d * 0.55);
-    triShape.closePath();
-    const waterGeo = new THREE.ExtrudeGeometry(triShape, { depth: 0.2, bevelEnabled: false });
-    waterGeo.rotateX(Math.PI / 2);
-    const water = new THREE.Mesh(waterGeo, pondWaterMat);
-    water.position.y = 0.12;
-    water.receiveShadow = true;
-    group.add(water);
-    return group;
-  }
-
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.75 });
   const pillarMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.55 });
   const h = 2.1;
