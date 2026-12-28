@@ -112,7 +112,7 @@ let isPlaying = false;
 
 // Total Players & Plays Counter via Firebase Realtime Database REST API (with localStorage fallback)
 // Paste your Firebase Realtime Database URL below (e.g. 'https://local-drive-3d-default-rtdb.firebaseio.com')
-const FIREBASE_DB_URL = '';
+const FIREBASE_DB_URL = 'https://local-drive-3d-default-rtdb.asia-southeast1.firebasedatabase.app';
 const UNIQUE_KEY = 'hd3d_unique_counted';
 let hasCountedThisSession = false;
 
