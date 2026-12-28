@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { getDriveSurfaceHeight, getRoadInfo, getRoadPoint, WORLD_SIZE } from './world.js';
 
 function createSportsCarBody(bodyMat, glassMat, trimMat) {
@@ -215,16 +217,19 @@ export function createCar(scene, options = {}) {
   chassis.add(steeringWheel);
 
   // Sleek LED Headlights + Full-Width LED Taillight Bar
+  const proceduralLights = [];
   [-0.72, 0.72].forEach((x) => {
     const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.1), headlightMat);
     hl.position.set(x, 0.56, 2.24);
     hl.rotation.y = x > 0 ? -0.18 : 0.18;
     chassis.add(hl);
+    proceduralLights.push(hl);
   });
 
   const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.07, 0.08), taillightMat);
   tailBar.position.set(0, 0.74, -2.26);
   chassis.add(tailBar);
+  proceduralLights.push(tailBar);
 
   // SpotLight Beams for Evening / Night Driving
   const leftBeam = new THREE.SpotLight(0xeef6ff, 0, 120, Math.PI / 4.5, 0.45, 1.15);
@@ -285,6 +290,76 @@ export function createCar(scene, options = {}) {
   });
 
   scene.add(carRoot);
+
+  // Load real BMW i8 .glb model asynchronously (procedural car acts as instant fallback)
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath('https://unpkg.com/three@0.170.0/examples/jsm/libs/draco/');
+  const gltfLoader = new GLTFLoader();
+  gltfLoader.setDRACOLoader(dracoLoader);
+
+  gltfLoader.load(
+    './src/bmw_i8.glb',
+    (gltf) => {
+      const model = gltf.scene;
+      // Measure raw bounds
+      const rawBox = new THREE.Box3().setFromObject(model);
+      const rawSize = rawBox.getSize(new THREE.Vector3());
+
+      // If longest horizontal axis is X instead of Z, rotate 90 deg so car faces along Z
+      if (rawSize.x > rawSize.z * 1.15) {
+        model.rotation.y = Math.PI / 2;
+      }
+
+      model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+
+      // Scale uniformly so car length is 4.55m
+      const targetLen = 4.55;
+      const scale = targetLen / (Math.max(size.x, size.z) || 1);
+      model.scale.setScalar(scale);
+
+      model.updateMatrixWorld(true);
+      const scaledBox = new THREE.Box3().setFromObject(model);
+      const scaledCenter = scaledBox.getCenter(new THREE.Vector3());
+
+      model.position.x -= scaledCenter.x;
+      model.position.z -= scaledCenter.z;
+      model.position.y -= scaledBox.min.y; // Sit tires flush on ground (y = 0)
+
+      model.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          if (obj.material && 'envMapIntensity' in obj.material) {
+            obj.material.envMapIntensity = 1.4;
+          }
+        }
+      });
+
+      // Hide procedural fallback body, light bars & wheels (keep SpotLights active!)
+      bodyMesh.visible = false;
+      dashboard.visible = false;
+      clusterScreen.visible = false;
+      steeringWheel.visible = false;
+      proceduralLights.forEach((m) => {
+        m.visible = false;
+      });
+      frontSteerPivots.forEach((p) => {
+        p.visible = false;
+      });
+      wheelMeshes.forEach((w) => {
+        if (w.parent) w.parent.visible = false;
+      });
+
+      chassis.add(model);
+    },
+    undefined,
+    (err) => {
+      console.warn('BMW i8 GLB load fallback:', err);
+    }
+  );
 
   const state = {
     x: 0,
