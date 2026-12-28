@@ -688,11 +688,19 @@ function buildLandmarkStructure(item, obstacles) {
     const railMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
 
     if (item.smallBridge) {
-      // Small rural culvert/bridge: spaced pillars/short rails on both sides (NO canal)
-      [-8.2, 8.2].forEach((rx) => {
-        [-5, 0, 5].forEach((rz) => {
-          const post = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.15, 2.2), railMat);
-          post.position.set(rx, 0.58, rz);
+      // Small rural culvert/bridge: subtle concrete deck + spaced parapet pillars on both sides (NO canal)
+      const deck = new THREE.Mesh(
+        new THREE.BoxGeometry(15.2, 0.24, 15),
+        new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.75 })
+      );
+      deck.position.set(0, 0.12, 0);
+      deck.receiveShadow = true;
+      group.add(deck);
+
+      [-7.8, 7.8].forEach((rx) => {
+        [-5.2, 0, 5.2].forEach((rz) => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.25, 2.4), railMat);
+          post.position.set(rx, 0.65, rz);
           post.castShadow = true;
           group.add(post);
         });
@@ -1119,7 +1127,7 @@ export async function createOsmWorld(scene) {
     // Bakerganj Choumatha, Pouro Super Market (aligned with 3-corner pond), Ratna Amin Mohila College & neighbors
     { type: 'roadsign', label: 'সঙ্গীতা', x: 145, z: -3180, color: '#facc15' },
     { type: 'shop', label: 'বাকেরগঞ্জ চৌমাথা', x: 272, z: -2995, color: '#f97316' },
-    { type: 'supermarket', label: 'বাকেরগঞ্জ পৌর সুপার মার্কেট', x: 262, z: -3145, color: '#3b82f6' },
+    { type: 'supermarket', label: 'বাকেরগঞ্জ পৌর সুপার মার্কেট', x: 214, z: -3120, color: '#3b82f6' },
     { type: 'roadsign', label: 'রত্ন আমিন মহিলা কলেজ রোড', x: 260, z: -3158, color: '#ec4899' },
     { type: 'gate', label: 'রত্ন আমিন মহিলা কলেজ গেট', x: 278, z: -3145, rotationY: Math.PI / 2, color: '#ec4899' },
     { type: 'school', floors: 3, whitePink: true, label: 'রত্ন আমিন মহিলা কলেজ', x: 405, z: -3280, color: '#ec4899' },
@@ -1165,7 +1173,7 @@ export async function createOsmWorld(scene) {
       color: '#0ea5e9',
     },
     { type: 'school', floors: 3, label: 'সরকারি বাকেরগঞ্জ কলেজ', x: -320, z: -4080, color: '#ec4899' },
-    { type: 'school', floors: 2, label: 'বাকেরগঞ্জ জেএসইউ মডেল হাই স্কুল', x: 268, z: -3805, color: '#3b82f6' },
+    { type: 'school', floors: 2, label: 'বাকেরগঞ্জ জেএসইউ মডেল হাই স্কুল', x: 326, z: -3818, color: '#3b82f6' },
     { type: 'school', floors: 2, label: 'বাকেরগঞ্জ সরকারি বালিকা উচ্চ বিদ্যালয়', x: 615, z: -4028, color: '#ec4899' },
     { type: 'madrasa', label: 'বাকেরগঞ্জ ইসলামিয়া ফাজিল মাদ্রাসা', x: 480, z: -3985, color: '#10b981' },
     { type: 'school', floors: 1, label: 'এফ আর সি জে ইয়ং টেক স্কুল', x: -205, z: -3735, color: '#3b82f6' },
@@ -1241,8 +1249,8 @@ export async function createOsmWorld(scene) {
   // Bakerganj Schools, Colleges & Hospital Compounds with Open Gates + Playgrounds!
   worldGroup.add(buildCompoundWall(-320, -4070, 66, 52, 'south', obstacles)); // Bakerganj Govt. College Compound
   worldGroup.add(buildPlayground(-320, -4055, 34, 22, 'কলেজ মাঠ'));
-  worldGroup.add(buildCompoundWall(268, -3805, 50, 38, 'west', obstacles));   // Bakerganj JSU Model High School
-  worldGroup.add(buildPlayground(268, -3794, 24, 16, 'স্কুল মাঠ'));
+  worldGroup.add(buildCompoundWall(326, -3818, 44, 34, 'west', obstacles));   // Bakerganj JSU Model High School (clear of road)
+  worldGroup.add(buildPlayground(326, -3808, 22, 16, 'স্কুল মাঠ'));
   worldGroup.add(buildCompoundWall(615, -4028, 50, 36, 'north', obstacles)); // Bakerganj Govt Girls School (South of road)
   worldGroup.add(buildPlayground(615, -4018, 24, 16, 'বালিকা বিদ্যালয় মাঠ'));
   worldGroup.add(buildCompoundWall(480, -3985, 44, 34, 'north', obstacles)); // Bakerganj Islamia Fazil Madrasa (South of road)
