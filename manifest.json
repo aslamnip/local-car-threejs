@@ -1,0 +1,9 @@
+{
+  "name": "Local Drive 3D — Open World Car Game",
+  "short_name": "LocalDrive3D",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b101b",
+  "theme_color": "#ff6b2b"
+}

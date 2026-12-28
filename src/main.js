@@ -171,6 +171,37 @@ async function incrementPlayCount() {
   playCountEl.textContent = local.toLocaleString();
 }
 
+async function enterLandscapeFullscreen() {
+  try {
+    if (!document.fullscreenElement) {
+      const el = document.documentElement;
+      if (el.requestFullscreen) {
+        await el.requestFullscreen();
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      }
+    }
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock('landscape').catch(() => {});
+    }
+  } catch {
+    // Ignore unsupported fullscreen/orientation on restricted browsers
+  }
+}
+
+async function exitToPortraitMode() {
+  try {
+    if (screen.orientation && screen.orientation.unlock) {
+      screen.orientation.unlock();
+    }
+    if (document.fullscreenElement && document.exitFullscreen) {
+      await document.exitFullscreen();
+    }
+  } catch {
+    // Ignore errors
+  }
+}
+
 startBtn.addEventListener('click', () => {
   audio.init();
   incrementPlayCount();
@@ -181,11 +212,17 @@ startBtn.addEventListener('click', () => {
   if (missions) missionPill.classList.remove('hidden');
   if (mapMode === 'osm') minimapCanvas.classList.remove('hidden');
   touchControls.classList.remove('hidden');
+
+  // Auto-enter Landscape Fullscreen on mobile touch devices when starting
+  if (window.matchMedia('(pointer: coarse)').matches) {
+    enterLandscapeFullscreen();
+  }
 });
 
 exitBtn.addEventListener('click', () => {
   isPlaying = false;
   applyUpgradesToCar();
+  exitToPortraitMode();
   startOverlay.classList.remove('hidden');
   drivingActions.classList.add('hidden');
   speedPill.classList.add('hidden');
@@ -198,27 +235,15 @@ exitBtn.addEventListener('click', () => {
 });
 
 fullscreenBtn.addEventListener('click', async () => {
-  try {
-    if (!document.fullscreenElement) {
-      const el = document.documentElement;
-      if (el.requestFullscreen) {
-        await el.requestFullscreen();
-      } else if (el.webkitRequestFullscreen) {
-        el.webkitRequestFullscreen();
-      }
-      if (screen.orientation && screen.orientation.lock) {
-        await screen.orientation.lock('landscape').catch(() => {});
-      }
-    } else {
-      await document.exitFullscreen();
-    }
-  } catch {
-    // Ignore unsupported orientation/fullscreen errors on restricted browsers
+  if (!document.fullscreenElement) {
+    await enterLandscapeFullscreen();
+  } else {
+    await exitToPortraitMode();
   }
 });
 
 document.addEventListener('fullscreenchange', () => {
-  fullscreenBtn.textContent = document.fullscreenElement ? '⛶ Normal' : '⛶ Full';
+  fullscreenBtn.textContent = document.fullscreenElement ? '⛶ Portrait' : '⛶ Land';
 });
 
 // Sync Map Toggle UI
