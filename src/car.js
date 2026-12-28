@@ -206,6 +206,7 @@ export function createCar(scene, options = {}) {
     aPillar.position.set(x, 1.08, 0.56);
     aPillar.rotation.x = -0.58;
     chassis.add(aPillar);
+    proceduralLights.push(aPillar);
   });
 
   const steeringWheel = new THREE.Mesh(
