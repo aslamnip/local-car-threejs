@@ -11,6 +11,54 @@ export function latLonToXZ(lat, lon) {
   return { x, z };
 }
 
+function createBillboardMesh(text, accentColor = '#dc2626') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 384;
+  const ctx = canvas.getContext('2d');
+
+  // Clean White Billboard Background
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 512, 384);
+
+  // Colored top header bar & border
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(0, 0, 512, 74);
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = accentColor;
+  ctx.strokeRect(5, 5, 502, 374);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 28px "Noto Sans Bengali", "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('★ জননেতা ও এলাকার শুভেচ্ছা ★', 256, 37, 480);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 34px "Noto Sans Bengali", "Segoe UI", sans-serif';
+  const words = text.split(' ');
+  const lines = [];
+  let line = '';
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (ctx.measureText(test).width > 450) {
+      lines.push(line);
+      line = w;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+
+  const startY = 215 - ((lines.length - 1) * 46) / 2;
+  lines.forEach((ln, idx) => {
+    ctx.fillText(ln, 256, startY + idx * 46, 465);
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 });
+}
+
 function createSignboardSprite(text, bgColor = '#0f172a', borderColor = '#fbbf24') {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -578,18 +626,32 @@ function buildLandmarkStructure(item, obstacles) {
     sign.position.set(0, 6.5, 0);
     group.add(sign);
   } else if (item.type === 'banner') {
-    // Colorful roadside banner on 2 poles (funny generic local/election banners)
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
-    [-3.2, 3.2].forEach((px) => {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.4, 6), poleMat);
-      pole.position.set(px, 2.2, 0);
+    // Tall White Highway Billboard matching the user's sample image (9.5m x 6.8m white board high on steel poles)
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.35 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+
+    [-2.8, 2.8].forEach((px) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 7.0, 8), steelMat);
+      pole.position.set(px, 3.5, 0);
       pole.castShadow = true;
       group.add(pole);
     });
-    const sign = createSignboardSprite(item.label, item.bg || '#7c2d12', item.border || '#fde047');
-    sign.scale.set(11, 2.5, 1);
-    sign.position.set(0, 3.9, 0);
-    group.add(sign);
+
+    const boardMat = createBillboardMesh(item.label, item.bg || '#dc2626');
+    const boardBackMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
+    const board = new THREE.Mesh(new THREE.BoxGeometry(9.6, 6.8, 0.35), [
+      frameMat,
+      frameMat,
+      frameMat,
+      frameMat,
+      boardMat,
+      boardMat,
+    ]);
+    board.position.set(0, 9.8, 0);
+    board.castShadow = true;
+    if (item.rotY) group.rotation.y = item.rotY;
+    group.add(board);
+    obstacles.push({ x: item.x, z: item.z, radius: 1.5 });
   }
 
   return group;
@@ -822,8 +884,9 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'জনাব সাইফুল স্টোর', x: 62, z: -19, color: '#f97316' },
     // Sikdar Coaching Center on the North-West side of the road at the end of Jamina School
     { type: 'madrasa', label: 'সিকদার কোচিং সেন্টার', x: -34, z: -34, color: '#8b5cf6' },
-    // Road Signboard at entrance of Sarder Bari Road (like Ali Master Sorok)
-    { type: 'roadsign', label: 'সরদার বাড়ি রোড', x: -112, z: -24, color: '#10b981' },
+    // Road Signboard BESIDE the entrance of Sarder Bari Road (off the asphalt!)
+    { type: 'roadsign', label: 'সরদার বাড়ি রোড', x: -102, z: -28, color: '#10b981' },
+    { type: 'roadsign', label: 'ছাড়া বাড়ি জঙ্গল', x: -148, z: -22, color: '#15803d' },
     // Newly expanded area landmarks from wide Google Maps view
     { type: 'school', floors: 1, label: 'লক্ষীপাশা গভঃ প্রাইমারী স্কুল', x: 662, z: -155, color: '#3b82f6' },
     { type: 'roadsign', label: 'আলী মাস্টার সড়ক', x: 615, z: 195, color: '#10b981' },
@@ -863,12 +926,12 @@ export async function createOsmWorld(scene) {
       color: '#0ea5e9',
     },
     { type: 'school', floors: 2, label: 'সরকারি বাকেরগঞ্জ কলেজ (Govt. Bakerganj College)', x: -325, z: -3965, color: '#ec4899' },
-    // Funny generic local/political banners (no real names)
-    { type: 'banner', label: 'আসন্ন নির্বাচনে মেম্বার পদপ্রার্থী বড় ভাইকে দোয়া ও ভোট দিন!', x: -338, z: -3805, bg: '#991b1b', border: '#fef08a' },
-    { type: 'banner', label: 'জননেতা ও প্রিয় লিডার বড় ভাইয়ের পক্ষ থেকে শুভেচ্ছা!', x: 42, z: -3310, bg: '#1e3a8a', border: '#93c5fd' },
-    { type: 'banner', label: 'গর্তমুক্ত রাস্তা চাই — ইজিবাইক ও অটো চালক ঐক্য পরিষদ!', x: 520, z: -1835, bg: '#065f46', border: '#6ee7b7' },
-    { type: 'banner', label: 'প্রিয় লিডারের সালাম নিন — চা-সিঙ্গারা ফ্রি (শুধু স্বপ্নে!)', x: 646, z: 120, bg: '#701a75', border: '#f0abfc' },
-    { type: 'banner', label: 'ভোট দিলে রাস্তা চওড়া হবে, না দিলেও গাড়ি চলবে — মেম্বার পদপ্রার্থী', x: 18, z: -35, bg: '#9a3412', border: '#fde047' },
+    // Tall White Highway Billboards (sample-style) along roadsides
+    { type: 'banner', label: 'আসন্ন নির্বাচনে মেম্বার পদপ্রার্থী বড় ভাইকে দোয়া ও ভোট দিন!', x: -334, z: -3805, bg: '#b91c1c', rotY: 0.4 },
+    { type: 'banner', label: 'জননেতা ও প্রিয় লিডার বড় ভাইয়ের পক্ষ থেকে শুভেচ্ছা!', x: 46, z: -3310, bg: '#1d4ed8', rotY: 0.25 },
+    { type: 'banner', label: 'গর্তমুক্ত রাস্তা চাই — ইজিবাইক ও অটো চালক ঐক্য পরিষদ!', x: 525, z: -1835, bg: '#047857', rotY: 0.15 },
+    { type: 'banner', label: 'প্রিয় লিডারের সালাম নিন — চা-সিঙ্গারা ফ্রি (শুধু স্বপ্নে!)', x: 652, z: 120, bg: '#7e22ce', rotY: -0.2 },
+    { type: 'banner', label: 'ভোট দিলে রাস্তা চওড়া হবে, না দিলেও গাড়ি চলবে — মেম্বার পদপ্রার্থী', x: 18, z: -38, bg: '#c2410c', rotY: 0 },
   ];
   landmarks.forEach((lm) => worldGroup.add(buildLandmarkStructure(lm, obstacles)));
 
@@ -1170,6 +1233,22 @@ export async function createOsmWorld(scene) {
     obstacles.push({ x: pt.x, z: pt.z, radius: 0.85 });
     placedTrees++;
   });
+
+  // Dense Jungle West of Sarder Bari Road Board: ছাড়া বাড়ি জঙ্গল (x: -140..-185, z: -10..-45)
+  for (let j = 0; j < 22 && placedTrees < treeCount; j++) {
+    const jx = -142 - ((j * 7) % 42);
+    const jz = -14 - ((j * 11) % 30);
+    if (distToSegments(jx, jz, roadSegments) < 6.5) continue;
+    const scale = 1.0 + (j % 4) * 0.22;
+    dummy.position.set(jx, 0, jz);
+    dummy.rotation.set(0, j * 1.1, 0);
+    dummy.scale.set(scale, scale, scale);
+    dummy.updateMatrix();
+    trunkInst.setMatrixAt(placedTrees, dummy.matrix);
+    foliageInst.setMatrixAt(placedTrees, dummy.matrix);
+    obstacles.push({ x: jx, z: jz, radius: 0.85 * scale });
+    placedTrees++;
+  }
 
   for (let i = 0; i < 9500 && placedTrees < treeCount; i++) {
     const x = ((Math.sin(i * 12.9898) * 43758.5453) % 1) * 4200 - 1500;
