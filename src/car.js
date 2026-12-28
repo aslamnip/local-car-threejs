@@ -189,6 +189,7 @@ export function createCar(scene, options = {}) {
   chassis.add(bodyMesh);
 
   // Cockpit Dashboard, Digital Cluster, A-Pillars & Steering Wheel (Inside View)
+  const proceduralLights = [];
   const dashMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 });
   const dashboard = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.24, 0.48), dashMat);
   dashboard.position.set(0, 0.86, 0.48);
@@ -218,7 +219,6 @@ export function createCar(scene, options = {}) {
   chassis.add(steeringWheel);
 
   // Sleek LED Headlights + Full-Width LED Taillight Bar
-  const proceduralLights = [];
   [-0.72, 0.72].forEach((x) => {
     const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.1), headlightMat);
     hl.position.set(x, 0.56, 2.24);
