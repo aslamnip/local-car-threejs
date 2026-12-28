@@ -242,7 +242,7 @@ function buildPond(pond, pondWaterMat) {
   return group;
 }
 
-function buildPlayground(x, z, w, d) {
+function buildPlayground(x, z, w, d, labelText = 'খেলার মাঠ') {
   const group = new THREE.Group();
   group.position.set(x, 0.04, z);
 
@@ -290,7 +290,7 @@ function buildPlayground(x, z, w, d) {
     group.add(p1, p2, bar);
   });
 
-  const sign = createSignboardSprite('খেলার মাঠ', '#14532d', '#86efac');
+  const sign = createSignboardSprite(labelText, '#14532d', '#86efac');
   sign.position.set(0, 6.2, 0);
   group.add(sign);
 
@@ -603,6 +603,51 @@ function buildLandmarkStructure(item, obstacles) {
     sign.position.set(0, 11.4, 0);
     group.add(sign);
     obstacles.push({ x: item.x, z: item.z, radius: 13.0 });
+  } else if (item.type === 'hospital') {
+    // White Hospital / Clinic with Red Cross emblem
+    const wall = new THREE.Mesh(
+      new THREE.BoxGeometry(item.w || 24, 7.6, item.d || 12),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 })
+    );
+    wall.position.y = 3.8;
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b, emissiveIntensity: 0.35 });
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.8, 0.25), redMat);
+    crossH.position.set(0, 5.8, (item.d || 12) * 0.5 + 0.15);
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.8, 0.25), redMat);
+    crossV.position.set(0, 5.8, (item.d || 12) * 0.5 + 0.15);
+    group.add(wall, crossH, crossV);
+
+    const sign = createSignboardSprite(item.label, '#991b1b', '#fecaca');
+    sign.position.set(0, 11.2, 0);
+    group.add(sign);
+    obstacles.push({ x: item.x, z: item.z, radius: Math.max(item.w || 24, item.d || 12) * 0.52 });
+  } else if (item.type === 'minar') {
+    // White Central Shaheed Minar Monument
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(10, 0.8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 })
+    );
+    base.position.y = 0.4;
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+    const sunDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(1.6, 20),
+      new THREE.MeshBasicMaterial({ color: 0xdc2626, side: THREE.DoubleSide })
+    );
+    sunDisc.position.set(0, 3.8, -0.5);
+    [-2.4, 0, 2.4].forEach((px, idx) => {
+      const h = idx === 1 ? 6.5 : 4.8;
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.45, h, 0.45), whiteMat);
+      col.position.set(px, h * 0.5 + 0.6, 0);
+      group.add(col);
+    });
+    group.add(base, sunDisc);
+    const sign = createSignboardSprite(item.label, '#1e293b', '#f8fafc');
+    sign.position.set(0, 9.2, 0);
+    group.add(sign);
+    obstacles.push({ x: item.x, z: item.z, radius: 5.5 });
   } else if (item.type === 'bridge') {
     // Canal water running beneath the bridge + concrete bridge railings on both sides
     const rotY = item.rotationY || 0;
@@ -884,9 +929,9 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'জনাব সাইফুল স্টোর', x: 62, z: -19, color: '#f97316' },
     // Sikdar Coaching Center on the North-West side of the road at the end of Jamina School
     { type: 'madrasa', label: 'সিকদার কোচিং সেন্টার', x: -34, z: -34, color: '#8b5cf6' },
-    // Road Signboard BESIDE the entrance of Sarder Bari Road (off the asphalt!)
+    // Road Signboard BESIDE the entrance of Sarder Bari Road & Outside Chara Bari Jungle
     { type: 'roadsign', label: 'সরদার বাড়ি রোড', x: -102, z: -28, color: '#10b981' },
-    { type: 'roadsign', label: 'ছাড়া বাড়ি জঙ্গল', x: -148, z: -22, color: '#15803d' },
+    { type: 'roadsign', label: 'ছাড়া বাড়ি জঙ্গল', x: -130, z: -18, color: '#15803d' },
     // Newly expanded area landmarks from wide Google Maps view
     { type: 'school', floors: 1, label: 'লক্ষীপাশা গভঃ প্রাইমারী স্কুল', x: 662, z: -155, color: '#3b82f6' },
     { type: 'roadsign', label: 'আলী মাস্টার সড়ক', x: 615, z: 195, color: '#10b981' },
@@ -909,14 +954,30 @@ export async function createOsmWorld(scene) {
     { type: 'school', floors: 1, label: 'দক্ষিণ ভরপাশা সরকারি প্রাথমিক বিদ্যালয়', x: 190, z: -1780, color: '#3b82f6' },
     { type: 'mosque', label: 'বিশ্বাস বাড়ি নতুন মসজিদ', x: 240, z: -2520, color: '#10b981' },
     { type: 'mosque', label: 'এ বি তালুকদার জামে মসজিদ', x: 880, z: -2380, color: '#10b981' },
-    // Bakerganj Area Landmarks & Canal Bridge
+    // Bakerganj Area Landmarks, Schools, Colleges, Hospitals, Clinics & Canal Bridge (from Google Maps)
     { type: 'roadsign', label: 'সঙ্গীতা', x: 145, z: -3180, color: '#facc15' },
     { type: 'shop', label: 'বাকেরগঞ্জ সুপার মার্কেট', x: 28, z: -3320, color: '#3b82f6' },
     { type: 'shop', label: 'সুন্দরবন কুরিয়ার সার্ভিস, বাকেরগঞ্জ', x: -165, z: -3580, color: '#f97316' },
+    { type: 'shop', label: 'পাঠাও কুরিয়ার বাকেরগঞ্জ হাব', x: -110, z: -3610, color: '#ef4444' },
+    { type: 'shop', label: 'স্টেডফাস্ট কুরিয়ার (Bakerganj Hub)', x: -55, z: -3425, color: '#0ea5e9' },
+    { type: 'shop', label: 'গ্রামীণ ব্যাংক, বাকেরগঞ্জ', x: 40, z: -3385, color: '#10b981' },
     { type: 'mosque', label: 'বাকেরগঞ্জ মডেল মসজিদ', x: -680, z: -3580, color: '#10b981' },
-    { type: 'madrasa', label: 'বাকেরগঞ্জ উপজেলা স্বাস্থ্য কমপ্লেক্স', x: 80, z: -3750, color: '#ef4444' },
+    { type: 'hospital', w: 28, d: 14, label: 'বাকেরগঞ্জ উপজেলা স্বাস্থ্য কমপ্লেক্স', x: 997, z: -3655, color: '#ef4444' },
+    { type: 'hospital', w: 18, d: 10, label: 'জাহানারা ক্লিনিক অ্যান্ড ডায়াগনস্টিক সেন্টার', x: -560, z: -3700, color: '#ef4444' },
+    { type: 'hospital', w: 16, d: 10, label: 'বাকেরগঞ্জ পশু হাসপাতাল', x: 790, z: -3950, color: '#ef4444' },
+    { type: 'shop', label: 'বাকেরগঞ্জ গেস্ট হাউস', x: 860, z: -3710, color: '#ec4899' },
     { type: 'shop', label: 'সাহেবগঞ্জ খেয়াঘাট', x: 220, z: -3620, color: '#0ea5e9' },
-    { type: 'shop', label: 'বাকেরগঞ্জ স্ট্যান্ড', x: -355, z: -3815, color: '#f97316' },
+    { type: 'shop', label: 'বাকেরগঞ্জ বাস স্ট্যান্ড মার্কেট', x: -406, z: -3893, color: '#f97316' },
+    { type: 'shop', label: 'সাকুরা পরিবহন কাউন্টার, বাকেরগঞ্জ', x: -445, z: -4040, color: '#ef4444' },
+    { type: 'mosque', label: 'বাকেরগঞ্জ বাস টার্মিনাল মসজিদ', x: -455, z: -3825, color: '#10b981' },
+    { type: 'madrasa', label: 'ফিউচার ফোকাস কোচিং সেন্টার', x: -435, z: -3965, color: '#8b5cf6' },
+    { type: 'shop', label: 'বি রিভার ক্যাফে (B River Cafe)', x: 40, z: -3965, color: '#f97316' },
+    { type: 'roadsign', label: 'সদর রোড (Sadar Rd)', x: -120, z: -3955, color: '#10b981' },
+    { type: 'roadsign', label: 'টিএনটি রোড (TnT Road)', x: 115, z: -3580, color: '#10b981' },
+    { type: 'mosque', label: 'উত্তর ভরপাশা জামে মসজিদ', x: 385, z: -3720, color: '#10b981' },
+    { type: 'mosque', label: 'আল মদিনা জামে মসজিদ', x: 540, z: -3415, color: '#10b981' },
+    { type: 'shop', label: 'খান কম্পিউটার ল্যাব', x: 595, z: -3445, color: '#3b82f6' },
+    { type: 'minar', label: 'কেন্দ্রীয় শহীদ মিনার, বাকেরগঞ্জ', x: 695, z: -4010, color: '#f8fafc' },
     {
       type: 'bridge',
       label: 'বাকেরগঞ্জ ক্যানেল ব্রিজ',
@@ -925,7 +986,11 @@ export async function createOsmWorld(scene) {
       rotationY: Math.atan2(-27, -38.7),
       color: '#0ea5e9',
     },
-    { type: 'school', floors: 2, label: 'সরকারি বাকেরগঞ্জ কলেজ (Govt. Bakerganj College)', x: -325, z: -3965, color: '#ec4899' },
+    { type: 'school', floors: 3, label: 'সরকারি বাকেরগঞ্জ কলেজ (Bakerganj Govt. College)', x: -320, z: -4080, color: '#ec4899' },
+    { type: 'school', floors: 2, label: 'বাকেরগঞ্জ জেএসইউ মডেল হাই স্কুল', x: 210, z: -3830, color: '#3b82f6' },
+    { type: 'school', floors: 2, label: 'বাকেরগঞ্জ সরকারি বালিকা উচ্চ বিদ্যালয়', x: 635, z: -4095, color: '#ec4899' },
+    { type: 'madrasa', label: 'বাকেরগঞ্জ ইসলামিয়া ফাজিল মাদ্রাসা', x: 480, z: -4035, color: '#10b981' },
+    { type: 'school', floors: 1, label: 'এফ আর সি জে ইয়ং টেক স্কুল', x: -205, z: -3735, color: '#3b82f6' },
     // Tall White Highway Billboards (sample-style) along roadsides
     { type: 'banner', label: 'আসন্ন নির্বাচনে মেম্বার পদপ্রার্থী বড় ভাইকে দোয়া ও ভোট দিন!', x: -334, z: -3805, bg: '#b91c1c', rotY: 0.4 },
     { type: 'banner', label: 'জননেতা ও প্রিয় লিডার বড় ভাইয়ের পক্ষ থেকে শুভেচ্ছা!', x: 46, z: -3310, bg: '#1d4ed8', rotY: 0.25 },
@@ -988,6 +1053,16 @@ export async function createOsmWorld(scene) {
   worldGroup.add(buildCompoundWall(-16, 114, 34, 24, 'north', obstacles));    // Hasnaina Madrasa Compound
   worldGroup.add(buildCompoundWall(-608, -58, 36, 26, 'south', obstacles));   // Atakathi Govt Primary School Compound
   worldGroup.add(buildCompoundWall(770, 185, 52, 38, 'south', obstacles));    // Large Varpasha Union Porishod Compound
+  // Bakerganj Schools, Colleges & Hospital Compounds with Open Gates + Playgrounds!
+  worldGroup.add(buildCompoundWall(-320, -4070, 66, 52, 'south', obstacles)); // Bakerganj Govt. College Compound
+  worldGroup.add(buildPlayground(-320, -4055, 34, 22, 'কলেজ মাঠ'));
+  worldGroup.add(buildCompoundWall(210, -3825, 56, 44, 'west', obstacles));   // Bakerganj JSU Model High School
+  worldGroup.add(buildPlayground(210, -3812, 28, 18, 'স্কুল মাঠ'));
+  worldGroup.add(buildCompoundWall(635, -4085, 54, 42, 'south', obstacles)); // Bakerganj Govt Girls School
+  worldGroup.add(buildPlayground(635, -4072, 26, 18, 'বালিকা বিদ্যালয় মাঠ'));
+  worldGroup.add(buildCompoundWall(480, -4035, 44, 34, 'north', obstacles)); // Bakerganj Islamia Fazil Madrasa
+  worldGroup.add(buildCompoundWall(-205, -3735, 40, 30, 'west', obstacles)); // Fr CJ Young Tech School
+  worldGroup.add(buildCompoundWall(997, -3655, 56, 42, 'west', obstacles));  // Upazila Health Complex Compound
 
   // Big River Signboard over Bighai River (Eastern Edge of Map)
   const riverSign = createSignboardSprite('River (বিঘাই নদী)', '#0369a1', '#bae6fd');
