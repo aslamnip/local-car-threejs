@@ -6,6 +6,7 @@ import { createWeather } from './weather.js';
 import { createEnvironment } from './environment.js';
 import { createAudio } from './audio.js';
 import { createMissionManager } from './missions.js';
+import { createTraffic } from './traffic.js';
 
 const params = new URLSearchParams(window.location.search);
 const mapMode = params.get('map') === 'coastal' ? 'coastal' : 'osm';
@@ -63,6 +64,7 @@ const weather = createWeather(scene);
 const env = createEnvironment(scene, world, weather, car, renderer);
 const audio = createAudio();
 const missions = mapMode === 'osm' ? createMissionManager(scene, world.landmarks, world.roadSegments) : null;
+const traffic = mapMode === 'osm' ? createTraffic(scene, world.trunkPaths) : null;
 
 // Garage Upgrades persisted in localStorage
 const UPGRADES_KEY = 'hd3d_upgrades';
@@ -578,7 +580,9 @@ function animate(now) {
   lastTime = now;
   elapsed += dt;
 
-  const carInfo = car.update(dt, input, env.isDark, world.obstacles, world.isBlockedByWater);
+  const trafficObstacles = traffic ? traffic.update(dt) : [];
+  const allObstacles = trafficObstacles.length ? [...world.obstacles, ...trafficObstacles] : world.obstacles;
+  const carInfo = car.update(dt, input, env.isDark, allObstacles, world.isBlockedByWater);
   if (carInfo.didCollide) audio.playCollision();
   audio.update(carInfo.speedKmh, input.up, carInfo.isBraking, isPlaying, env.currentSeason);
   world.updateWorld(dt, elapsed);

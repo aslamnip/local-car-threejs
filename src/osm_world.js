@@ -577,6 +577,19 @@ function buildLandmarkStructure(item, obstacles) {
     const sign = createSignboardSprite(item.label, '#0369a1', '#e0f2fe');
     sign.position.set(0, 6.5, 0);
     group.add(sign);
+  } else if (item.type === 'banner') {
+    // Colorful roadside banner on 2 poles (funny generic local/election banners)
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+    [-3.2, 3.2].forEach((px) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.4, 6), poleMat);
+      pole.position.set(px, 2.2, 0);
+      pole.castShadow = true;
+      group.add(pole);
+    });
+    const sign = createSignboardSprite(item.label, item.bg || '#7c2d12', item.border || '#fde047');
+    sign.scale.set(11, 2.5, 1);
+    sign.position.set(0, 3.9, 0);
+    group.add(sign);
   }
 
   return group;
@@ -643,6 +656,7 @@ export async function createOsmWorld(scene) {
   });
 
   const roadSegments = [];
+  const trunkPaths = [];
   const riverSegments = [];
   const minimapRoads = [];
   const minimapRivers = [];
@@ -664,6 +678,7 @@ export async function createOsmWorld(scene) {
       for (let i = 0; i < pts.length - 1; i++) {
         roadSegments.push({ x1: pts[i].x, z1: pts[i].z, x2: pts[i + 1].x, z2: pts[i + 1].z });
       }
+      if (isTrunk) trunkPaths.push(pts);
       minimapRoads.push({ pts, isTrunk });
     } else if (el.tags?.waterway) {
       const mesh = createRoadRibbon(pts, 75, 0.06, waterMat, 0.04);
@@ -848,6 +863,12 @@ export async function createOsmWorld(scene) {
       color: '#0ea5e9',
     },
     { type: 'school', floors: 2, label: 'সরকারি বাকেরগঞ্জ কলেজ (Govt. Bakerganj College)', x: -325, z: -3965, color: '#ec4899' },
+    // Funny generic local/political banners (no real names)
+    { type: 'banner', label: 'আসন্ন নির্বাচনে মেম্বার পদপ্রার্থী বড় ভাইকে দোয়া ও ভোট দিন!', x: -338, z: -3805, bg: '#991b1b', border: '#fef08a' },
+    { type: 'banner', label: 'জননেতা ও প্রিয় লিডার বড় ভাইয়ের পক্ষ থেকে শুভেচ্ছা!', x: 42, z: -3310, bg: '#1e3a8a', border: '#93c5fd' },
+    { type: 'banner', label: 'গর্তমুক্ত রাস্তা চাই — ইজিবাইক ও অটো চালক ঐক্য পরিষদ!', x: 520, z: -1835, bg: '#065f46', border: '#6ee7b7' },
+    { type: 'banner', label: 'প্রিয় লিডারের সালাম নিন — চা-সিঙ্গারা ফ্রি (শুধু স্বপ্নে!)', x: 646, z: 120, bg: '#701a75', border: '#f0abfc' },
+    { type: 'banner', label: 'ভোট দিলে রাস্তা চওড়া হবে, না দিলেও গাড়ি চলবে — মেম্বার পদপ্রার্থী', x: 18, z: -35, bg: '#9a3412', border: '#fde047' },
   ];
   landmarks.forEach((lm) => worldGroup.add(buildLandmarkStructure(lm, obstacles)));
 
@@ -1290,6 +1311,7 @@ export async function createOsmWorld(scene) {
     windUniforms,
     obstacles,
     roadSegments,
+    trunkPaths,
     isBlockedByWater,
     spawnPoint,
     minimapRoads,
