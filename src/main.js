@@ -110,20 +110,24 @@ document.getElementById('upgrade-controls').addEventListener('click', (e) => {
 
 let isPlaying = false;
 
-// Total Plays Counter (Global CounterAPI with localStorage fallback)
-const COUNTER_URL = 'https://api.counterapi.dev/v1/aslamnip-local-car-threejs/plays';
+// Total Players & Plays Counter via Firebase Realtime Database REST API (with localStorage fallback)
+// Paste your Firebase Realtime Database URL below (e.g. 'https://local-drive-3d-default-rtdb.firebaseio.com')
+const FIREBASE_DB_URL = '';
+const UNIQUE_KEY = 'hd3d_unique_counted';
 let hasCountedThisSession = false;
 
 async function loadPlayCount() {
-  try {
-    const res = await fetch(COUNTER_URL);
-    const data = await res.json();
-    if (typeof data.count === 'number') {
-      playCountEl.textContent = data.count.toLocaleString();
-      return;
+  if (FIREBASE_DB_URL) {
+    try {
+      const res = await fetch(`${FIREBASE_DB_URL.replace(/\/$/, '')}/stats.json`);
+      const data = await res.json();
+      if (data && typeof data.uniquePlayers === 'number') {
+        playCountEl.textContent = `${data.uniquePlayers.toLocaleString()} (${(data.totalPlays || data.uniquePlayers).toLocaleString()} plays)`;
+        return;
+      }
+    } catch {
+      // Fallback to local count if offline or unconfigured
     }
-  } catch {
-    // Fallback to local count if offline
   }
   const local = Number(localStorage.getItem('hd3d_plays') || '1');
   playCountEl.textContent = local.toLocaleString();
@@ -133,17 +137,36 @@ loadPlayCount();
 async function incrementPlayCount() {
   if (hasCountedThisSession) return;
   hasCountedThisSession = true;
+
   const local = Number(localStorage.getItem('hd3d_plays') || '0') + 1;
   localStorage.setItem('hd3d_plays', String(local));
-  try {
-    const res = await fetch(`${COUNTER_URL}/up`);
-    const data = await res.json();
-    if (typeof data.count === 'number') {
-      playCountEl.textContent = data.count.toLocaleString();
-      return;
+
+  if (FIREBASE_DB_URL) {
+    try {
+      const isNewUnique = !localStorage.getItem(UNIQUE_KEY);
+      const payload = {
+        totalPlays: { '.sv': { increment: 1 } },
+      };
+      if (isNewUnique) {
+        payload.uniquePlayers = { '.sv': { increment: 1 } };
+      }
+
+      const res = await fetch(`${FIREBASE_DB_URL.replace(/\/$/, '')}/stats.json`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (isNewUnique && res.ok) {
+        localStorage.setItem(UNIQUE_KEY, '1');
+      }
+      if (data && typeof data.uniquePlayers === 'number') {
+        playCountEl.textContent = `${data.uniquePlayers.toLocaleString()} (${(data.totalPlays || data.uniquePlayers).toLocaleString()} plays)`;
+        return;
+      }
+    } catch {
+      // Keep local count
     }
-  } catch {
-    // Keep local count
   }
   playCountEl.textContent = local.toLocaleString();
 }
