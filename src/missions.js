@@ -25,7 +25,7 @@ function snapToRoad(x, z, roadSegments) {
       bestZ = pz;
     }
   }
-  return { x: bestX, z: bestZ };
+  return { x: bestX, z: bestZ, dist: minD };
 }
 
 function buildRoadGraph(roadSegments) {
@@ -165,6 +165,8 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
   const roadGraph = buildRoadGraph(roadSegments);
   let activeRoute = [];
   let lastRouteUpdate = -10;
+  // Pick-up/drop points MUST lie on a road: every stop is snapped onto the
+  // nearest road segment centreline; landmarks with no road are excluded.
   const stops = landmarks
     .filter((lm) => lm.label && lm.type !== 'bridge' && lm.type !== 'roadsign')
     .map((lm) => {
@@ -173,13 +175,16 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
         label: lm.missionName || lm.label,
         x: snapped.x,
         z: snapped.z,
+        roadDist: snapped.dist,
       };
-    });
+    })
+    .filter((st) => Number.isFinite(st.roadDist));
 
+  const startSnapped = snapToRoad(626, 56, roadSegments);
   const startStop = {
     label: 'লক্ষিপাশা মোড় (Start)',
-    x: 626,
-    z: 56,
+    x: startSnapped.x,
+    z: startSnapped.z,
   };
 
   let walletTk = Number(localStorage.getItem(WALLET_KEY) || '0');
@@ -377,6 +382,7 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
     spendTk,
     setTaxiEnabled,
     getActiveTarget,
+    stops,
     getActiveRoute: () => activeRoute,
     get taxiEnabled() {
       return taxiEnabled;

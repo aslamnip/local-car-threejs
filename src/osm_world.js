@@ -363,8 +363,10 @@ function buildPlayground(x, z, w, d, labelText = 'খেলার মাঠ', ex
 }
 
 // Compound Boundary Wall with Drive-In Entrance Gate (for Schools & Madrasa)
-function buildCompoundWall(cx, cz, w, d, gateSide, obstacles) {
+function buildCompoundWall(cx, cz, w, d, gateSide, obstacles, opts = {}) {
   const group = new THREE.Group();
+  group.userData.cx = cx;
+  group.userData.cz = cz;
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.75 });
   const pillarMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.55 });
   const h = 2.1;
@@ -446,6 +448,33 @@ function buildCompoundWall(cx, cz, w, d, gateSide, obstacles) {
     addGatePillars(right, cz, true);
   } else {
     addWallSeg(right, top, right, bottom);
+  }
+
+  // Bangladesh flag at the gate mouth (schools/colleges/madrasas)
+  if (opts.flag) {
+    const gatePos = {
+      north: { x: cx + gateWidth * 0.5 + 1.6, z: top - 1.2 },
+      south: { x: cx + gateWidth * 0.5 + 1.6, z: bottom + 1.2 },
+      west: { x: left - 1.2, z: cz + gateWidth * 0.5 + 1.6 },
+      east: { x: right + 1.2, z: cz + gateWidth * 0.5 + 1.6 },
+    }[gateSide];
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.11, 7.5, 8),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.5, roughness: 0.35 })
+    );
+    pole.position.set(gatePos.x, 3.75, gatePos.z);
+    const cloth = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1.6, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x006a4e, roughness: 0.7 })
+    );
+    cloth.position.set(gatePos.x + 1.3, 6.6, gatePos.z);
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.5, 18),
+      new THREE.MeshBasicMaterial({ color: 0xf42a41, side: THREE.DoubleSide })
+    );
+    disc.position.set(gatePos.x + 1.18, 6.6, gatePos.z + 0.06);
+    group.add(pole, cloth, disc);
+    obstacles.push({ x: gatePos.x, z: gatePos.z, radius: 0.5 });
   }
 
   return group;
@@ -551,54 +580,14 @@ function buildLandmarkStructure(item, obstacles) {
     sign.position.set(0, height + 3.6, -5);
     group.add(sign);
 
-    // Full campus: Boundary Wall + Entrance Gate + Playground + Bangladesh Flag at Gate
-    const bWallMat = new THREE.MeshStandardMaterial({ color: item.wallColor === 0xfacc15 ? 0xfef08a : 0xe2e8f0, roughness: 0.8 });
-    const bH = 2.0;
-    const bw = 42;
-    const bd = 30;
-    const northW = new THREE.Mesh(new THREE.BoxGeometry(bw, bH, 0.5), bWallMat);
-    northW.position.set(0, bH * 0.5, -bd * 0.5);
-    const eastW = new THREE.Mesh(new THREE.BoxGeometry(0.5, bH, bd), bWallMat);
-    eastW.position.set(bw * 0.5, bH * 0.5, 0);
-    const westW = new THREE.Mesh(new THREE.BoxGeometry(0.5, bH, bd), bWallMat);
-    westW.position.set(-bw * 0.5, bH * 0.5, 0);
-    // South wall with 10m open entrance gate
-    const southL = new THREE.Mesh(new THREE.BoxGeometry(16, bH, 0.5), bWallMat);
-    southL.position.set(-13, bH * 0.5, bd * 0.5);
-    const southR = new THREE.Mesh(new THREE.BoxGeometry(16, bH, 0.5), bWallMat);
-    southR.position.set(13, bH * 0.5, bd * 0.5);
-    const gatePillarMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
-    [-5.2, 5.2].forEach((gx) => {
-      const gp = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3.8, 0.8), gatePillarMat);
-      gp.position.set(gx, 1.9, bd * 0.5);
-      group.add(gp);
-    });
-    // Campus Playground
+    // Campus playground (single boundary+gate+flag built centrally from campusSpecs)
     const field = new THREE.Mesh(
       new THREE.PlaneGeometry(24, 12),
       new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.92 })
     );
     field.rotation.x = -Math.PI / 2;
     field.position.set(-5, 0.04, 7.5);
-    // Bangladesh National Flag right at the Entrance Gate
-    const flagPole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.11, 7.5, 8),
-      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.5, roughness: 0.35 })
-    );
-    flagPole.position.set(6.4, 3.75, bd * 0.5 + 0.6);
-    const flagCloth = new THREE.Mesh(
-      new THREE.BoxGeometry(2.6, 1.6, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0x006a4e, roughness: 0.7 })
-    );
-    flagCloth.position.set(7.7, 6.6, bd * 0.5 + 0.6);
-    const flagDiscFront = new THREE.Mesh(
-      new THREE.CircleGeometry(0.5, 18),
-      new THREE.MeshBasicMaterial({ color: 0xf42a41, side: THREE.DoubleSide })
-    );
-    flagDiscFront.position.set(7.58, 6.6, bd * 0.5 + 0.65);
-    const flagDiscBack = flagDiscFront.clone();
-    flagDiscBack.position.z = bd * 0.5 + 0.55;
-    group.add(northW, eastW, westW, southL, southR, field, flagPole, flagCloth, flagDiscFront, flagDiscBack);
+    group.add(field);
 
     obstacles.push({ x: item.x, z: item.z - 5, radius: width * 0.48 });
   } else if (item.type === 'mosque') {
@@ -645,47 +634,47 @@ function buildLandmarkStructure(item, obstacles) {
     group.add(sign);
 
     if (isRealMadrasa) {
-      const bWallMat = new THREE.MeshStandardMaterial({ color: 0xa7f3d0, roughness: 0.8 });
-      const bH = 1.9;
-      const bw = 34;
-      const bd = 26;
-      const northW = new THREE.Mesh(new THREE.BoxGeometry(bw, bH, 0.5), bWallMat);
-      northW.position.set(0, bH * 0.5, -bd * 0.5);
-      const eastW = new THREE.Mesh(new THREE.BoxGeometry(0.5, bH, bd), bWallMat);
-      eastW.position.set(bw * 0.5, bH * 0.5, 0);
-      const westW = new THREE.Mesh(new THREE.BoxGeometry(0.5, bH, bd), bWallMat);
-      westW.position.set(-bw * 0.5, bH * 0.5, 0);
-      const southL = new THREE.Mesh(new THREE.BoxGeometry(12, bH, 0.5), bWallMat);
-      southL.position.set(-11, bH * 0.5, bd * 0.5);
-      const southR = new THREE.Mesh(new THREE.BoxGeometry(12, bH, 0.5), bWallMat);
-      southR.position.set(11, bH * 0.5, bd * 0.5);
       const field = new THREE.Mesh(
         new THREE.PlaneGeometry(18, 10),
         new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.92 })
       );
       field.rotation.x = -Math.PI / 2;
       field.position.set(-4, 0.04, 6.5);
-      const flagPole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.11, 7.2, 8),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.5, roughness: 0.35 })
-      );
-      flagPole.position.set(6.0, 3.6, bd * 0.5 + 0.6);
-      const flagCloth = new THREE.Mesh(
-        new THREE.BoxGeometry(2.5, 1.5, 0.08),
-        new THREE.MeshStandardMaterial({ color: 0x006a4e, roughness: 0.7 })
-      );
-      flagCloth.position.set(7.25, 6.3, bd * 0.5 + 0.6);
-      const flagDiscFront = new THREE.Mesh(
-        new THREE.CircleGeometry(0.48, 18),
-        new THREE.MeshBasicMaterial({ color: 0xf42a41, side: THREE.DoubleSide })
-      );
-      flagDiscFront.position.set(7.14, 6.3, bd * 0.5 + 0.65);
-      const flagDiscBack = flagDiscFront.clone();
-      flagDiscBack.position.z = bd * 0.5 + 0.55;
-      group.add(northW, eastW, westW, southL, southR, field, flagPole, flagCloth, flagDiscFront, flagDiscBack);
+      group.add(field);
     }
 
     obstacles.push({ x: item.x, z: item.z - (isRealMadrasa ? 4 : 0), radius: 8.5 });
+  } else if (item.type === 'church') {
+    const wall = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 6.5, 20),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 })
+    );
+    wall.position.y = 3.25;
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(11, 4.5, 4),
+      new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.8 })
+    );
+    roof.position.y = 8.75;
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(1, 1, 1.45);
+    const tower = new THREE.Mesh(
+      new THREE.BoxGeometry(4.5, 13, 4.5),
+      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.7 })
+    );
+    tower.position.set(0, 6.5, -11);
+    tower.castShadow = true;
+    const crossMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.4, roughness: 0.35 });
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.2, 0.35), crossMat);
+    crossV.position.set(0, 14.6, -11);
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.35, 0.35), crossMat);
+    crossH.position.set(0, 15.0, -11);
+    group.add(wall, roof, tower, crossV, crossH);
+    const sign = createSignboardSprite(item.label, '#7c2d12', '#fed7aa');
+    sign.position.set(0, 12.5, 0);
+    group.add(sign);
+    obstacles.push({ x: item.x, z: item.z, radius: 10 });
   } else if (item.type === 'shop') {
     const wall = new THREE.Mesh(
       new THREE.BoxGeometry(11, 3.8, 7),
@@ -1687,7 +1676,7 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'পাটাবুনিয়া ফেরি ঘাট', x: 4514, z: 2323, color: '#0ea5e9' },
     { type: 'roadsign', label: 'লেবুখালী', x: 507, z: 4764, color: '#facc15' },
     { type: 'shop', label: 'লেবুখালী বাস স্টেশন', x: 476, z: 5684, color: '#f97316' },
-    { type: 'school', floors: 2, label: 'জনতা কলেজ, দুমকি', x: 4289, z: 4424, color: '#3b82f6' },
+    { type: 'school', floors: 2, label: 'জনতা কলেজ, দুমকি', x: 4202, z: 4420, color: '#3b82f6' },
     { type: 'roadsign', label: 'দুমকি', x: 5277, z: 5020, color: '#facc15' },
     { type: 'shop', label: 'পুরাতন লঞ্চ ঘাট, বাকেরগঞ্জ', x: 219, z: -4096, color: '#0ea5e9' },
     { type: 'mosque', label: 'বাকেরগঞ্জ উপজেলা জামে মসজিদ', x: 966, z: -3586, color: '#10b981' },
@@ -1703,7 +1692,10 @@ export async function createOsmWorld(scene) {
     // দুধলমৌ সরকারি প্রাথমিক ও মাধ্যমিক বিদ্যালয়: 2-story Yellow with Boundary Wall
     { type: 'school', floors: 2, wallColor: 0xfacc15, boundary: true, label: 'দুধলমৌ সরকারি প্রাথমিক ও মাধ্যমিক বিদ্যালয়', x: 612, z: 2785, color: '#eab308' },
     // Atakathi -> St Alfred's High School And College (3-story Red) & route landmarks
-    { type: 'school', floors: 3, wallColor: 0xdc2626, label: 'সেইন্ট আলফ্রেডস হাই স্কুল অ্যান্ড কলেজ', x: -2690, z: -1470, color: '#dc2626' },
+    { type: 'school', floors: 3, wallColor: 0xdc2626, label: 'সেইন্ট আলফ্রেডস হাই স্কুল অ্যান্ড কলেজ', x: -2833, z: -885, color: '#dc2626' },
+    { type: 'school', floors: 1, label: 'সেইন্ট আলফ্রেডস প্রাইমারী স্কুল', x: -2765, z: -760, color: '#3b82f6' },
+    { type: 'church', label: 'পথ প্রদর্শিকা কুমারী মারিয়া চার্চ', x: -2922, z: -845, color: '#f8fafc' },
+    { type: 'school', floors: 2, label: 'লেবুখালী সরকারি হাবিবুল্লাহ মাধ্যমিক বিদ্যালয়', x: 714, z: 4922, color: '#3b82f6' },
     { type: 'school', floors: 1, label: 'কৃষ্ণকাঠি জবেতুন নেসা প্রাইমারি স্কুল', x: -1750, z: -310, color: '#3b82f6' },
     { type: 'mosque', label: 'আতাকাঠি আকন বাড়ি জামে মসজিদ', x: -1150, z: -260, color: '#10b981' },
     { type: 'mosque', label: 'খান জামে মসজিদ', x: -1950, z: -410, color: '#10b981' },
@@ -1711,7 +1703,7 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'মোল্লা টি স্টোর', x: -980, z: -480, color: '#f97316' },
     { type: 'shop', label: 'সাইক্লোন শেল্টার', x: -1580, z: -320, color: '#0ea5e9' },
     // Adorsho Gram signboard (East of main C&B road north of Payra Bridge)
-    { type: 'roadsign', label: 'আদর্শ গ্রাম', x: 605, z: 3632, color: '#f59e0b' },
+    { type: 'roadsign', label: 'আদর্শ গ্রাম', x: 485, z: 3644, color: '#f59e0b' },
     // Tall White Highway Billboards (sample-style) along roadsides
     { type: 'banner', label: 'আসন্ন নির্বাচনে মেম্বার পদপ্রার্থী বড় ভাইকে দোয়া ও ভোট দিন!', x: -334, z: -3805, bg: '#b91c1c', rotY: 0.4 },
     { type: 'banner', label: 'জননেতা ও প্রিয় লিডার বড় ভাইয়ের পক্ষ থেকে শুভেচ্ছা!', x: 310, z: -3040, bg: '#1d4ed8', rotY: 0.25 },
@@ -1721,12 +1713,45 @@ export async function createOsmWorld(scene) {
   ];
   landmarks.forEach((lm) => { const g = buildLandmarkStructure(lm, obstacles); worldGroup.add(g); chunkGroups.push(g); });
 
-  // Automatically connect any landmark > 22m from a road with a paved access road to its entrance
-  function nearestRoadPoint(x, z) {
+  // Single campus boundary per school/college/madrasa: gate faces nearest road,
+  // Bangladesh flag at gate mouth, access road ends at the gate (not centre).
+  const campusSpecs = {
+    'জামিনা মোহাম্মাদ মাধ্যমিক বিদ্যালয়': { cx: -5, cz: 8, w: 46, d: 34, gate: 'north' },
+    'আতাকাঠি সিকদার বাড়ি সরকারি স্কুল': { cx: -32, cz: -335, w: 38, d: 30, gate: 'west' },
+    'হাসনাইনা হাফেজিয়া মাদ্রাসা': { cx: -16, cz: 114, w: 34, d: 24, gate: 'north' },
+    'লক্ষীপাশা গভঃ প্রাইমারী স্কুল': { cx: 662, cz: -155, w: 42, d: 30, gate: 'west' },
+    'আতাকাঠি সরকারি প্রাথমিক বিদ্যালয়': { cx: -608, cz: -58, w: 36, d: 26, gate: 'south' },
+    'রুহিতারপাড় প্রাইমারি স্কুল': { cx: 403, cz: -2125, w: 42, d: 30, gate: 'east' },
+    'দক্ষিণ ভরপাশা সরকারি প্রাথমিক বিদ্যালয়': { cx: 190, cz: -1780, w: 42, d: 30, gate: 'north' },
+    'রত্ন আমিন মহিলা কলেজ': { cx: 405, cz: -3280, w: 48, d: 36, gate: 'south' },
+    'বাকেরগঞ্জ দারুল উলুম মাদ্রাসা': { cx: 430, cz: -2995, w: 34, d: 26, gate: 'west' },
+    'সরকারি বাকেরগঞ্জ কলেজ': { cx: -320, cz: -4070, w: 66, d: 52, gate: 'west' },
+    'বাকেরগঞ্জ জেএসইউ মডেল হাই স্কুল': { cx: 326, cz: -3818, w: 44, d: 34, gate: 'west' },
+    'বাকেরগঞ্জ সরকারি বালিকা উচ্চ বিদ্যালয়': { cx: 615, cz: -4028, w: 50, d: 36, gate: 'north' },
+    'বাকেরগঞ্জ ইসলামিয়া ফাজিল মাদ্রাসা': { cx: 480, cz: -3985, w: 44, d: 34, gate: 'north' },
+    'এফ আর সি জে ইয়ং টেক স্কুল': { cx: -205, cz: -3735, w: 40, d: 30, gate: 'west' },
+    'জনতা কলেজ, দুমকি': { cx: 4202, cz: 4420, w: 52, d: 38, gate: 'east' },
+    'লেবুখালী দাখিল মাদ্রাসা': { cx: 1693, cz: 5023, w: 34, d: 26, gate: 'east' },
+    'দুধলমৌ সরকারি প্রাথমিক ও মাধ্যমিক বিদ্যালয়': { cx: 612, cz: 2785, w: 46, d: 34, gate: 'west' },
+    'সেইন্ট আলফ্রেডস হাই স্কুল অ্যান্ড কলেজ': { cx: -2833, cz: -885, w: 46, d: 34, gate: 'east' },
+    'সেইন্ট আলফ্রেডস প্রাইমারী স্কুল': { cx: -2765, cz: -760, w: 38, d: 28, gate: 'north' },
+    'কৃষ্ণকাঠি জবেতুন নেসা প্রাইমারি স্কুল': { cx: -1750, cz: -310, w: 42, d: 30, gate: 'north' },
+    'লেবুখালী সরকারি হাবিবুল্লাহ মাধ্যমিক বিদ্যালয়': { cx: 714, cz: 4922, w: 48, d: 36, gate: 'west' },
+  };
+  function campusGatePoint(spec) {
+    if (spec.gate === 'north') return { x: spec.cx, z: spec.cz - spec.d * 0.5 };
+    if (spec.gate === 'south') return { x: spec.cx, z: spec.cz + spec.d * 0.5 };
+    if (spec.gate === 'west') return { x: spec.cx - spec.w * 0.5, z: spec.cz };
+    return { x: spec.cx + spec.w * 0.5, z: spec.cz };
+  }
+
+  // Automatically connect any landmark > 22m from a road with a paved access road.
+  // Education landmarks connect to their gate mouth; others to their entrance.
+  function nearestRoadPoint(x, z, segLimit = roadSegments.length) {
     let minD = Infinity;
     let bx = x;
     let bz = z;
-    for (let i = 0; i < roadSegments.length; i++) {
+    for (let i = 0; i < segLimit; i++) {
       const s = roadSegments[i];
       const vx = s.x2 - s.x1;
       const vz = s.z2 - s.z1;
@@ -1746,11 +1771,24 @@ export async function createOsmWorld(scene) {
     return { dist: minD, x: bx, z: bz };
   }
 
+  const baseRoadSegCount = roadSegments.length;
   landmarks.forEach((lm) => {
     if (lm.type === 'bridge' || lm.type === 'roadsign') return;
-    const nr = nearestRoadPoint(lm.x, lm.z);
+    const spec = campusSpecs[lm.label];
+    if (spec) {
+      const gp = campusGatePoint(spec);
+      const nr = nearestRoadPoint(gp.x, gp.z, baseRoadSegCount);
+      if (nr.dist > 7) {
+        const spurPts = [{ x: nr.x, z: nr.z }, { x: gp.x, z: gp.z }];
+        const mesh = createRoadRibbon(spurPts, 5.4, 0.102, localRoadMat, 0.12);
+        if (mesh) worldGroup.add(mesh);
+        roadSegments.push({ x1: nr.x, z1: nr.z, x2: gp.x, z2: gp.z });
+        minimapRoads.push({ pts: spurPts, isTrunk: false });
+      }
+      return;
+    }
+    const nr = nearestRoadPoint(lm.x, lm.z, baseRoadSegCount);
     if (nr.dist > 22) {
-      // Stop 13m before the building center so the road ends cleanly at the entrance
       const dx = lm.x - nr.x;
       const dz = lm.z - nr.z;
       const len = Math.hypot(dx, dz) || 1;
@@ -1768,25 +1806,21 @@ export async function createOsmWorld(scene) {
     }
   });
 
-  // Boundary Walls with Open Drive-In Gates (aligned directly with connecting roads)
-  { const g = buildCompoundWall(-5, 8, 46, 34, 'north', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Jamina School Compound (north gate at x=-5, z=-
-  { const g = buildCompoundWall(-32, -335, 38, 30, 'west', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Sikdar Bari Govt School Compou
-  { const g = buildCompoundWall(-16, 114, 34, 24, 'north', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Hasnaina Madrasa Compou
-  { const g = buildCompoundWall(-608, -58, 36, 26, 'south', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Atakathi Govt Primary School Compou
-  { const g = buildCompoundWall(770, 185, 52, 38, 'south', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Large Varpasha Union Porishod Compou
-  // Bakerganj Schools, Colleges & Hospital Compounds with Open Gates + Playgrounds!
-  { const g = buildCompoundWall(-320, -4070, 66, 52, 'south', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Bakerganj Govt. College Compou
+  // One boundary wall + road-facing gate + BD flag per education campus
+  Object.values(campusSpecs).forEach((spec) => {
+    const g = buildCompoundWall(spec.cx, spec.cz, spec.w, spec.d, spec.gate, obstacles, { flag: true });
+    worldGroup.add(g);
+    chunkGroups.push(g);
+  });
+  // Non-education compounds (no flag)
+  { const g = buildCompoundWall(770, 185, 52, 38, 'south', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Varpasha Union Porishod
+  { const g = buildCompoundWall(997, -3655, 56, 42, 'west', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Upazila Health Complex
+  { const g = buildCompoundWall(168, -3965, 38, 28, 'east', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Bakerganj Police Station
   { const g = buildPlayground(-320, -4055, 34, 22, 'কলেজ মাঠ'); worldGroup.add(g); chunkGroups.push(g); }
-  { const g = buildCompoundWall(326, -3818, 44, 34, 'west', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Bakerganj JSU Model High School (clear of roa
   { const g = buildPlayground(326, -3808, 22, 16, 'স্কুল মাঠ'); worldGroup.add(g); chunkGroups.push(g); }
-  { const g = buildCompoundWall(615, -4028, 50, 36, 'north', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Bakerganj Govt Girls School (South of roa
   { const g = buildPlayground(615, -4018, 24, 16, 'বালিকা বিদ্যালয় মাঠ'); worldGroup.add(g); chunkGroups.push(g); }
-  { const g = buildCompoundWall(480, -3985, 44, 34, 'north', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Bakerganj Islamia Fazil Madrasa (South of roa
-  { const g = buildCompoundWall(-205, -3735, 40, 30, 'west', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Fr CJ Young Tech Scho
-  { const g = buildCompoundWall(997, -3655, 56, 42, 'west', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Upazila Health Complex Compou
-  { const g = buildCompoundWall(168, -3965, 38, 28, 'east', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Bakerganj Police Station Compou
-  { const g = buildCompoundWall(403, -2125, 42, 30, 'south', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Ruhitarpar Primary School Compound (NW corne
-  { const g = buildCompoundWall(405, -3280, 48, 36, 'south', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Ratna Amin Mohila College Compou
+  // St Alfred's playground: long field east of the road, by the waterway
+  { const g = buildPlayground(-2770, -885, 55, 170, 'সেন্ট আলফ্রেডস খেলার মাঠ'); worldGroup.add(g); chunkGroups.push(g); }
 
   // Big River Signboard over Bighai River (Eastern Edge of Map)
   const riverSign = createSignboardSprite('River (বিঘাই নদী)', '#0369a1', '#bae6fd');
@@ -1871,18 +1905,18 @@ export async function createOsmWorld(scene) {
     { x: 735, z: 205, floors: 1, wallColor: 0xfde68a },
     { x: 1085, z: 285, floors: 1, wallColor: 0xe2e8f0, label: 'এমডি. খলিলুর রহমান' },
     { x: 188, z: -3815, floors: 2, wallColor: 0xfef3c7, label: 'এ. মান্নান রেসিডেন্স' },
-    // Adorsho Gram: 2-story buildings near main C&B road, village huts deeper inside
-    { x: 505, z: 3592, floors: 2, wallColor: 0xfef3c7 },
-    { x: 552, z: 3592, floors: 2, wallColor: 0xe2e8f0 },
-    { x: 515, z: 3648, floors: 2, wallColor: 0xf1f5f9 },
-    { x: 620, z: 3592, hut: true },
-    { x: 675, z: 3592, hut: true },
-    { x: 730, z: 3592, hut: true },
-    { x: 790, z: 3592, hut: true },
-    { x: 635, z: 3648, hut: true },
-    { x: 695, z: 3648, hut: true },
-    { x: 755, z: 3648, hut: true },
-    { x: 815, z: 3648, hut: true },
+    // Adorsho Gram: scattered village layout either side of its east road (z=3620)
+    { x: 505, z: 3588, floors: 2, wallColor: 0xfef3c7, rotY: 0.15 },
+    { x: 552, z: 3601, floors: 2, wallColor: 0xe2e8f0, rotY: -0.2 },
+    { x: 522, z: 3655, floors: 2, wallColor: 0xf1f5f9, rotY: 0.3 },
+    { x: 618, z: 3584, hut: true, rotY: 0.4 },
+    { x: 672, z: 3606, hut: true, rotY: -0.35 },
+    { x: 728, z: 3580, hut: true, rotY: 0.2 },
+    { x: 792, z: 3602, hut: true, rotY: -0.15 },
+    { x: 638, z: 3658, hut: true, rotY: -0.45 },
+    { x: 700, z: 3640, hut: true, rotY: 0.25 },
+    { x: 758, z: 3662, hut: true, rotY: 0.5 },
+    { x: 818, z: 3644, hut: true, rotY: -0.3 },
   ];
   houses.forEach((h) => { const g = buildSimpleHouse(h.x, h.z, h, obstacles); worldGroup.add(g); chunkGroups.push(g); });
 
@@ -1913,7 +1947,8 @@ export async function createOsmWorld(scene) {
     const onBridge = b.x > 380 && b.x < 560 && b.z > 3150 && b.z < 5450;
     const inLebukhaliRiver = (b.x > 100 && b.z > 3790 && b.z < 5040) || (b.z > 4150 && b.z < 5040);
     const inPlayground =
-      Math.abs(b.x - playground.x) < playground.w * 0.7 && Math.abs(b.z - playground.z) < playground.d * 0.7;
+      (Math.abs(b.x - playground.x) < playground.w * 0.7 && Math.abs(b.z - playground.z) < playground.d * 0.7) ||
+      (b.x > -2805 && b.x < -2735 && b.z > -980 && b.z < -790); // St Alfred's field
     return !nearLandmark && !nearHouse && !nearRoad && !inPond && !inPlayground && !inRiver && !onBridge && !inLebukhaliRiver;
   });
   if (filteredOsmBuildings.length > 0) {
@@ -2256,6 +2291,7 @@ export async function createOsmWorld(scene) {
     if (ponds.some((p) => Math.abs(x - p.x) < p.w * 0.75 && Math.abs(z - p.z) < p.d * 0.75)) return false;
     if (Math.abs(x - playground.x) < playground.w * 0.7 && Math.abs(z - playground.z) < playground.d * 0.7)
       return false;
+    if (x > -2805 && x < -2735 && z > -980 && z < -790) return false; // St Alfred's field
     if (distToSegments(x, z, riverSegments) < 46) return false;
     return true;
   }
@@ -2804,7 +2840,7 @@ export async function createOsmWorld(scene) {
     cTreeTrunk.userData.viewDist = 1000; cTreeTop.userData.viewDist = 1000;
     worldGroup.add(cTreeTrunk, cTreeTop); chunkDetailMeshes.push(cTreeTrunk, cTreeTop);
 
-    // Road-aware Boundary Wall: automatically leaves open gaps wherever any road crosses, keeps non-road walls solid
+    // Boundary Wall: solid everywhere except the single approved gate opening at (90,3900)
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.85 });
     const addWallWithRoadGaps = (x1, z1, x2, z2) => {
       const totalLen = Math.hypot(x2 - x1, z2 - z1);
@@ -2819,7 +2855,7 @@ export async function createOsmWorld(scene) {
         const sz2 = z1 + (z2 - z1) * t1;
         const mx = (sx1 + sx2) * 0.5;
         const mz = (sz1 + sz2) * 0.5;
-        if (distToSegments(mx, mz, roadSegments) < 14) continue; // Leave open where any road crosses!
+        if (Math.hypot(mx - 90, mz - 3900) < 18) continue; // Only approved gate opening (90,3900)
         const segLen = Math.hypot(sx2 - sx1, sz2 - sz1);
         const m = new THREE.Mesh(new THREE.BoxGeometry(segLen, 2.6, 0.6), wallMat);
         m.position.set(mx + 260, 1.3, mz - 3650);
@@ -2847,25 +2883,20 @@ export async function createOsmWorld(scene) {
     }
     minimapRoads.push({ pts: entrancePts, isTrunk: false });
 
-    // লেবুখালী নগর গেট - ১ (Right beside main C&B highway at Cantonment Road junction!)
+    // Highway direction sign only (NOT a gate): sole entrance is the gate at (90,3900)
     const gate1 = new THREE.Group();
     gate1.position.set(470 + 260, 0, 3300 - 3650);
     gate1.rotation.y = Math.atan2(359 - 496, 3724 - 3260);
-    [-9.5, 9.5].forEach((dx) => {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(1.4, 8.0, 1.4),
-        new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 }));
-      p.position.set(dx, 4.0, 0); p.castShadow = true; gate1.add(p);
-    });
-    const beam1 = new THREE.Mesh(new THREE.BoxGeometry(20.5, 1.4, 1.4),
-      new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 }));
-    beam1.position.set(0, 8.2, 0); gate1.add(beam1);
-    const sign1 = createSignboardSprite('লেবুখালী নগর গেট - ১', '#14532d', '#facc15');
+    const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 6.4, 8),
+      new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.4 }));
+    signPole.position.set(0, 3.2, 0); gate1.add(signPole);
+    const sign1 = createSignboardSprite('লেবুখালী নগর → গেট সামনে', '#14532d', '#facc15');
     sign1.scale.set(24, 5.2, 1);
-    sign1.position.set(0, 11.2, 0);
+    sign1.position.set(0, 8.4, 0);
     gate1.add(sign1);
     cantGroup.add(gate1);
 
-    // লেবুখালী নগর গেট - ২ (South entrance at 90, 3900)
+    // লেবুখালী নগর গেট (sole entrance at 90, 3900, on the boundary)
     const gate = new THREE.Group();
     gate.position.set(90 + 260, 0, 3900 - 3650);
     [-11, 11].forEach((dz) => {
@@ -2877,7 +2908,7 @@ export async function createOsmWorld(scene) {
     const beam = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 24),
       new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 }));
     beam.position.set(0, 8.2, 0); gate.add(beam);
-    const gSign = createSignboardSprite('লেবুখালী নগর গেট - ২', '#14532d', '#facc15');
+    const gSign = createSignboardSprite('লেবুখালী নগর গেট', '#14532d', '#facc15');
     gSign.scale.set(24, 5.3, 1);
     gSign.position.set(0, 11.5, 0);
     gate.add(gSign);
@@ -2980,7 +3011,7 @@ export async function createOsmWorld(scene) {
     inst.dispose();
   });
   chunkGroups.forEach((g) => {
-    chunkEntries.push({ obj: g, cx: g.position.x, cz: g.position.z, viewDist: g.userData.viewDist || 950 });
+    chunkEntries.push({ obj: g, cx: g.userData.cx ?? g.position.x, cz: g.userData.cz ?? g.position.z, viewDist: g.userData.viewDist || 950 });
   });
   let lastChunkX = Infinity;
   let lastChunkZ = Infinity;
