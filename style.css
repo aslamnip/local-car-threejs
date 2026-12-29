@@ -489,6 +489,13 @@ body {
   background: rgba(255, 255, 255, 0.18);
 }
 
+.hud-action-btn.active {
+  background: linear-gradient(135deg, #ff6b2b, #f59e0b);
+  border-color: #fde68a;
+  color: #fff;
+  box-shadow: 0 0 14px rgba(255, 107, 43, 0.55);
+}
+
 .exit-btn:hover {
   background: rgba(220, 38, 38, 0.85);
   border-color: transparent;
@@ -626,5 +633,8 @@ body {
 @media (pointer: coarse), (max-width: 768px) {
   .touch-controls {
     display: flex;
+  }
+  #hud-2x-btn {
+    display: none;
   }
 }

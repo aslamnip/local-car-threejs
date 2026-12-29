@@ -540,16 +540,25 @@ window.addEventListener('keyup', (e) => {
 });
 
 const speed2xBtn = document.getElementById('speed-2x-btn');
+const hud2xBtn = document.getElementById('hud-2x-btn');
 function toggle2xSpeed() {
   car.state.is2xSpeed = !car.state.is2xSpeed;
-  if (speed2xBtn) {
-    speed2xBtn.classList.toggle('active', car.state.is2xSpeed);
+  if (speed2xBtn) speed2xBtn.classList.toggle('active', car.state.is2xSpeed);
+  if (hud2xBtn) {
+    hud2xBtn.classList.toggle('active', car.state.is2xSpeed);
+    hud2xBtn.textContent = car.state.is2xSpeed ? '⚡ 2x: ON' : '⚡ 2x';
   }
 }
 if (speed2xBtn) {
   speed2xBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     toggle2xSpeed();
+  });
+}
+if (hud2xBtn) {
+  hud2xBtn.addEventListener('click', () => {
+    toggle2xSpeed();
+    hud2xBtn.blur();
   });
 }
 

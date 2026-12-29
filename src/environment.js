@@ -135,11 +135,10 @@ export function createEnvironment(scene, world, weather, car, renderer) {
     side: THREE.BackSide,
     depthWrite: false,
     vertexShader: `
-      varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
       void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        vLocalPos = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
     fragmentShader: `
@@ -147,9 +146,9 @@ export function createEnvironment(scene, world, weather, car, renderer) {
       uniform vec3 horizonColor;
       uniform vec3 sunDir;
       uniform vec3 sunColor;
-      varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
       void main() {
-        vec3 dir = normalize(vWorldPos);
+        vec3 dir = normalize(vLocalPos);
         float h = clamp(dir.y, 0.0, 1.0);
         vec3 col = mix(horizonColor, topColor, pow(h, 0.55));
         float sunAmt = max(dot(dir, sunDir), 0.0);

@@ -459,6 +459,7 @@ function buildSimpleHouse(x, z, opts, obstacles) {
     wallColor = 0xe2e8f0,
     roofColor = 0x991b1b,
     rotY = 0,
+    hut = false,
     label = '',
     signBg = '#1e293b',
     signBorder = '#94a3b8',
@@ -468,10 +469,12 @@ function buildSimpleHouse(x, z, opts, obstacles) {
   group.position.set(x, 0, z);
   group.rotation.y = rotY;
 
-  const h = floors === 2 ? 6.8 : 3.6;
+  const hw = hut ? 5.2 : w;
+  const hd = hut ? 4.4 : d;
+  const h = hut ? 2.5 : floors === 2 ? 6.8 : 3.6;
   const wall = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.78 })
+    new THREE.BoxGeometry(hw, h, hd),
+    new THREE.MeshStandardMaterial({ color: hut ? 0xd97706 : wallColor, roughness: hut ? 0.92 : 0.78 })
   );
   wall.position.y = h * 0.5;
   wall.castShadow = true;
@@ -479,10 +482,10 @@ function buildSimpleHouse(x, z, opts, obstacles) {
   group.add(wall);
 
   const roof = new THREE.Mesh(
-    new THREE.ConeGeometry(Math.max(w, d) * 0.74, 1.8, 4),
-    new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.65, metalness: 0.2 })
+    new THREE.ConeGeometry(Math.max(hw, hd) * (hut ? 0.8 : 0.74), hut ? 2.3 : 1.8, 4),
+    new THREE.MeshStandardMaterial({ color: hut ? 0x78350f : roofColor, roughness: hut ? 0.95 : 0.65, metalness: hut ? 0.02 : 0.2 })
   );
-  roof.position.y = h + 0.9;
+  roof.position.y = h + (hut ? 1.15 : 0.9);
   roof.rotation.y = Math.PI / 4;
   group.add(roof);
 
@@ -502,34 +505,36 @@ function buildLandmarkStructure(item, obstacles) {
 
   if (item.type === 'school') {
     const isThreeStory = item.floors === 3;
-    const width = isThreeStory ? 28 : 20;
-    const height = isThreeStory ? 11.4 : 6.2;
-    const wallColor = item.whitePink ? 0xfdf2f8 : isThreeStory ? 0xf472b6 : 0xfef3c7;
+    const isTwoStory = item.floors === 2;
+    const width = isThreeStory ? 28 : isTwoStory ? 24 : 20;
+    const height = isThreeStory ? 11.4 : isTwoStory ? 7.6 : 6.2;
+    const wallColor = item.wallColor || (item.whitePink ? 0xfdf2f8 : isThreeStory ? 0xf472b6 : 0xfef3c7);
 
     const wall = new THREE.Mesh(
       new THREE.BoxGeometry(width, height, 10.5),
       new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.72 })
     );
-    wall.position.y = height * 0.5;
+    wall.position.set(0, height * 0.5, -5);
     wall.castShadow = true;
     wall.receiveShadow = true;
     group.add(wall);
 
-    if (isThreeStory) {
-      const ledgeColor = item.whitePink ? 0xf472b6 : 0xfdf2f8;
+    if (isThreeStory || isTwoStory) {
+      const floorCount = isThreeStory ? 3 : 2;
+      const ledgeColor = item.wallColor === 0xfacc15 ? 0x854d0e : item.wallColor === 0xdc2626 ? 0xfef2f2 : item.whitePink ? 0xf472b6 : 0xfdf2f8;
       const ledgeMat = new THREE.MeshStandardMaterial({ color: ledgeColor, roughness: 0.6 });
       const winMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.4 });
-      for (let f = 0; f < 3; f++) {
+      for (let f = 0; f < floorCount; f++) {
         const floorY = 1.9 + f * 3.6;
         const ledge = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 0.35, 11.1), ledgeMat);
-        ledge.position.y = f * 3.6 + 0.18;
+        ledge.position.set(0, f * 3.6 + 0.18, -5);
         group.add(ledge);
 
-        for (let w = -10; w <= 10; w += 4) {
+        for (let w = -8; w <= 8; w += 4) {
           const winFront = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.5, 0.15), winMat);
-          winFront.position.set(w, floorY, 5.28);
+          winFront.position.set(w, floorY, 0.28);
           const winBack = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.5, 0.15), winMat);
-          winBack.position.set(w, floorY, -5.28);
+          winBack.position.set(w, floorY, -10.28);
           group.add(winFront, winBack);
         }
       }
@@ -539,13 +544,63 @@ function buildLandmarkStructure(item, obstacles) {
       new THREE.BoxGeometry(width + 1.2, 0.7, 11.6),
       new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.55 })
     );
-    roof.position.y = height + 0.35;
+    roof.position.set(0, height + 0.35, -5);
     group.add(roof);
 
     const sign = createSignboardSprite(item.label, isThreeStory ? '#831843' : '#1e3a8a', '#fbcfe8');
-    sign.position.set(0, height + 3.6, 0);
+    sign.position.set(0, height + 3.6, -5);
     group.add(sign);
-    obstacles.push({ x: item.x, z: item.z, radius: width * 0.52 });
+
+    // Full campus: Boundary Wall + Entrance Gate + Playground + Bangladesh Flag at Gate
+    const bWallMat = new THREE.MeshStandardMaterial({ color: item.wallColor === 0xfacc15 ? 0xfef08a : 0xe2e8f0, roughness: 0.8 });
+    const bH = 2.0;
+    const bw = 42;
+    const bd = 30;
+    const northW = new THREE.Mesh(new THREE.BoxGeometry(bw, bH, 0.5), bWallMat);
+    northW.position.set(0, bH * 0.5, -bd * 0.5);
+    const eastW = new THREE.Mesh(new THREE.BoxGeometry(0.5, bH, bd), bWallMat);
+    eastW.position.set(bw * 0.5, bH * 0.5, 0);
+    const westW = new THREE.Mesh(new THREE.BoxGeometry(0.5, bH, bd), bWallMat);
+    westW.position.set(-bw * 0.5, bH * 0.5, 0);
+    // South wall with 10m open entrance gate
+    const southL = new THREE.Mesh(new THREE.BoxGeometry(16, bH, 0.5), bWallMat);
+    southL.position.set(-13, bH * 0.5, bd * 0.5);
+    const southR = new THREE.Mesh(new THREE.BoxGeometry(16, bH, 0.5), bWallMat);
+    southR.position.set(13, bH * 0.5, bd * 0.5);
+    const gatePillarMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+    [-5.2, 5.2].forEach((gx) => {
+      const gp = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3.8, 0.8), gatePillarMat);
+      gp.position.set(gx, 1.9, bd * 0.5);
+      group.add(gp);
+    });
+    // Campus Playground
+    const field = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 12),
+      new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.92 })
+    );
+    field.rotation.x = -Math.PI / 2;
+    field.position.set(-5, 0.04, 7.5);
+    // Bangladesh National Flag right at the Entrance Gate
+    const flagPole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.11, 7.5, 8),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.5, roughness: 0.35 })
+    );
+    flagPole.position.set(6.4, 3.75, bd * 0.5 + 0.6);
+    const flagCloth = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1.6, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x006a4e, roughness: 0.7 })
+    );
+    flagCloth.position.set(7.7, 6.6, bd * 0.5 + 0.6);
+    const flagDiscFront = new THREE.Mesh(
+      new THREE.CircleGeometry(0.5, 18),
+      new THREE.MeshBasicMaterial({ color: 0xf42a41, side: THREE.DoubleSide })
+    );
+    flagDiscFront.position.set(7.58, 6.6, bd * 0.5 + 0.65);
+    const flagDiscBack = flagDiscFront.clone();
+    flagDiscBack.position.z = bd * 0.5 + 0.55;
+    group.add(northW, eastW, westW, southL, southR, field, flagPole, flagCloth, flagDiscFront, flagDiscBack);
+
+    obstacles.push({ x: item.x, z: item.z - 5, radius: width * 0.48 });
   } else if (item.type === 'mosque') {
     const wall = new THREE.Mesh(
       new THREE.BoxGeometry(13, 5.8, 13),
@@ -571,23 +626,66 @@ function buildLandmarkStructure(item, obstacles) {
     group.add(sign);
     obstacles.push({ x: item.x, z: item.z, radius: 8.2 });
   } else if (item.type === 'madrasa') {
+    const isRealMadrasa = !/কোচিং|MTW|পল্লী বিদ্যুৎ/.test(item.label || '');
     const wall = new THREE.Mesh(
       new THREE.BoxGeometry(16, 4.8, 8.5),
       new THREE.MeshStandardMaterial({ color: 0xd1fae5, roughness: 0.75 })
     );
-    wall.position.y = 2.4;
+    wall.position.set(0, 2.4, isRealMadrasa ? -4 : 0);
     wall.castShadow = true;
     const roof = new THREE.Mesh(
       new THREE.BoxGeometry(17, 0.5, 9.5),
       new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.6 })
     );
-    roof.position.y = 5.0;
+    roof.position.set(0, 5.0, isRealMadrasa ? -4 : 0);
     group.add(wall, roof);
 
     const sign = createSignboardSprite(item.label, '#065f46', '#a7f3d0');
-    sign.position.set(0, 8.2, 0);
+    sign.position.set(0, 8.2, isRealMadrasa ? -4 : 0);
     group.add(sign);
-    obstacles.push({ x: item.x, z: item.z, radius: 9.0 });
+
+    if (isRealMadrasa) {
+      const bWallMat = new THREE.MeshStandardMaterial({ color: 0xa7f3d0, roughness: 0.8 });
+      const bH = 1.9;
+      const bw = 34;
+      const bd = 26;
+      const northW = new THREE.Mesh(new THREE.BoxGeometry(bw, bH, 0.5), bWallMat);
+      northW.position.set(0, bH * 0.5, -bd * 0.5);
+      const eastW = new THREE.Mesh(new THREE.BoxGeometry(0.5, bH, bd), bWallMat);
+      eastW.position.set(bw * 0.5, bH * 0.5, 0);
+      const westW = new THREE.Mesh(new THREE.BoxGeometry(0.5, bH, bd), bWallMat);
+      westW.position.set(-bw * 0.5, bH * 0.5, 0);
+      const southL = new THREE.Mesh(new THREE.BoxGeometry(12, bH, 0.5), bWallMat);
+      southL.position.set(-11, bH * 0.5, bd * 0.5);
+      const southR = new THREE.Mesh(new THREE.BoxGeometry(12, bH, 0.5), bWallMat);
+      southR.position.set(11, bH * 0.5, bd * 0.5);
+      const field = new THREE.Mesh(
+        new THREE.PlaneGeometry(18, 10),
+        new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.92 })
+      );
+      field.rotation.x = -Math.PI / 2;
+      field.position.set(-4, 0.04, 6.5);
+      const flagPole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.11, 7.2, 8),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.5, roughness: 0.35 })
+      );
+      flagPole.position.set(6.0, 3.6, bd * 0.5 + 0.6);
+      const flagCloth = new THREE.Mesh(
+        new THREE.BoxGeometry(2.5, 1.5, 0.08),
+        new THREE.MeshStandardMaterial({ color: 0x006a4e, roughness: 0.7 })
+      );
+      flagCloth.position.set(7.25, 6.3, bd * 0.5 + 0.6);
+      const flagDiscFront = new THREE.Mesh(
+        new THREE.CircleGeometry(0.48, 18),
+        new THREE.MeshBasicMaterial({ color: 0xf42a41, side: THREE.DoubleSide })
+      );
+      flagDiscFront.position.set(7.14, 6.3, bd * 0.5 + 0.65);
+      const flagDiscBack = flagDiscFront.clone();
+      flagDiscBack.position.z = bd * 0.5 + 0.55;
+      group.add(northW, eastW, westW, southL, southR, field, flagPole, flagCloth, flagDiscFront, flagDiscBack);
+    }
+
+    obstacles.push({ x: item.x, z: item.z - (isRealMadrasa ? 4 : 0), radius: 8.5 });
   } else if (item.type === 'shop') {
     const wall = new THREE.Mesh(
       new THREE.BoxGeometry(11, 3.8, 7),
@@ -1291,8 +1389,17 @@ export async function createOsmWorld(scene) {
     if (pts.length < 2) return;
 
     if (el.tags?.highway) {
+      // Skip duplicate west carriageway of Payra Bridge
+      if (el.id === 996664159 || el.id === 996664161) return;
+      // Skip small paths/service roads inside the Payra River water span (keep Payra Bridge 280432694!)
+      if (el.id !== 280432694 && el.id !== 996664163) {
+        const inPayraRiver = pts.some(
+          (p) => (p.x > 95 && p.x < 2200 && p.z > 3785 && p.z < 4950) || (p.x > -800 && p.x < 2200 && p.z > 4155 && p.z < 4950)
+        );
+        if (inPayraRiver) return;
+      }
       const isTrunk = el.tags.highway === 'trunk' || el.tags.highway === 'primary';
-      const width = isTrunk ? 14 : 7.5;
+      const width = el.id === 280432694 ? 20 : isTrunk ? 14 : 7.5;
       const yOff = isTrunk ? 0.14 : 0.1;
       const mat = isTrunk ? roadMat : localRoadMat;
       const mesh = createRoadRibbon(pts, width, yOff, mat, isTrunk ? 0.06 : 0.1);
@@ -1401,6 +1508,12 @@ export async function createOsmWorld(scene) {
         z: Math.round((-515 + Math.sin(a) * 36) * 10) / 10,
       };
     }),
+    // Adorsho Gram road branching EAST from main C&B highway just north of Payra Bridge
+    [
+      { x: 464, z: 3620 },
+      { x: 640, z: 3620 },
+      { x: 860, z: 3620 },
+    ],
   ];
 
   extraLocalRoads.forEach((pts) => {
@@ -1587,8 +1700,18 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'দাদুর হাট দোকান', x: 620, z: 2295, color: '#3b82f6' },
     { type: 'shop', label: 'দাদুর হাট দোকান', x: 668, z: 2290, color: '#ec4899' },
     { type: 'mosque', label: 'দাদুর হাট জামে মসজিদ', x: 700, z: 2252, color: '#10b981' },
-    // দুধলমৌ মাধ্যমিক বিদ্যালয়: by highway south of Dadur Hat (near Dudhal Mow mosque area)
-    { type: 'school', floors: 2, label: 'দুধলমৌ মাধ্যমিক বিদ্যালয়', x: 612, z: 2785, color: '#3b82f6' },
+    // দুধলমৌ সরকারি প্রাথমিক ও মাধ্যমিক বিদ্যালয়: 2-story Yellow with Boundary Wall
+    { type: 'school', floors: 2, wallColor: 0xfacc15, boundary: true, label: 'দুধলমৌ সরকারি প্রাথমিক ও মাধ্যমিক বিদ্যালয়', x: 612, z: 2785, color: '#eab308' },
+    // Atakathi -> St Alfred's High School And College (3-story Red) & route landmarks
+    { type: 'school', floors: 3, wallColor: 0xdc2626, label: 'সেইন্ট আলফ্রেডস হাই স্কুল অ্যান্ড কলেজ', x: -2690, z: -1470, color: '#dc2626' },
+    { type: 'school', floors: 1, label: 'কৃষ্ণকাঠি জবেতুন নেসা প্রাইমারি স্কুল', x: -1750, z: -310, color: '#3b82f6' },
+    { type: 'mosque', label: 'আতাকাঠি আকন বাড়ি জামে মসজিদ', x: -1150, z: -260, color: '#10b981' },
+    { type: 'mosque', label: 'খান জামে মসজিদ', x: -1950, z: -410, color: '#10b981' },
+    { type: 'mosque', label: 'বায়তুল মামুর জামে মসজিদ', x: -820, z: -450, color: '#10b981' },
+    { type: 'shop', label: 'মোল্লা টি স্টোর', x: -980, z: -480, color: '#f97316' },
+    { type: 'shop', label: 'সাইক্লোন শেল্টার', x: -1580, z: -320, color: '#0ea5e9' },
+    // Adorsho Gram signboard (East of main C&B road north of Payra Bridge)
+    { type: 'roadsign', label: 'আদর্শ গ্রাম', x: 605, z: 3632, color: '#f59e0b' },
     // Tall White Highway Billboards (sample-style) along roadsides
     { type: 'banner', label: 'আসন্ন নির্বাচনে মেম্বার পদপ্রার্থী বড় ভাইকে দোয়া ও ভোট দিন!', x: -334, z: -3805, bg: '#b91c1c', rotY: 0.4 },
     { type: 'banner', label: 'জননেতা ও প্রিয় লিডার বড় ভাইয়ের পক্ষ থেকে শুভেচ্ছা!', x: 310, z: -3040, bg: '#1d4ed8', rotY: 0.25 },
@@ -1748,6 +1871,18 @@ export async function createOsmWorld(scene) {
     { x: 735, z: 205, floors: 1, wallColor: 0xfde68a },
     { x: 1085, z: 285, floors: 1, wallColor: 0xe2e8f0, label: 'এমডি. খলিলুর রহমান' },
     { x: 188, z: -3815, floors: 2, wallColor: 0xfef3c7, label: 'এ. মান্নান রেসিডেন্স' },
+    // Adorsho Gram: 2-story buildings near main C&B road, village huts deeper inside
+    { x: 505, z: 3592, floors: 2, wallColor: 0xfef3c7 },
+    { x: 552, z: 3592, floors: 2, wallColor: 0xe2e8f0 },
+    { x: 515, z: 3648, floors: 2, wallColor: 0xf1f5f9 },
+    { x: 620, z: 3592, hut: true },
+    { x: 675, z: 3592, hut: true },
+    { x: 730, z: 3592, hut: true },
+    { x: 790, z: 3592, hut: true },
+    { x: 635, z: 3648, hut: true },
+    { x: 695, z: 3648, hut: true },
+    { x: 755, z: 3648, hut: true },
+    { x: 815, z: 3648, hut: true },
   ];
   houses.forEach((h) => { const g = buildSimpleHouse(h.x, h.z, h, obstacles); worldGroup.add(g); chunkGroups.push(g); });
 
@@ -1776,10 +1911,10 @@ export async function createOsmWorld(scene) {
     const inPond = ponds.some((p) => Math.abs(b.x - p.x) < p.w * 0.8 && Math.abs(b.z - p.z) < p.d * 0.8);
     const inRiver = distToSegments(b.x, b.z, riverSegments) < 52;
     const onBridge = b.x > 380 && b.x < 560 && b.z > 3150 && b.z < 5450;
-    const inRiverPlane = b.x > 545 && b.z > 3800 && b.z < 5360;
+    const inLebukhaliRiver = (b.x > 100 && b.z > 3790 && b.z < 5040) || (b.z > 4150 && b.z < 5040);
     const inPlayground =
       Math.abs(b.x - playground.x) < playground.w * 0.7 && Math.abs(b.z - playground.z) < playground.d * 0.7;
-    return !nearLandmark && !nearHouse && !nearRoad && !inPond && !inPlayground && !inRiver && !onBridge && !inRiverPlane;
+    return !nearLandmark && !nearHouse && !nearRoad && !inPond && !inPlayground && !inRiver && !onBridge && !inLebukhaliRiver;
   });
   if (filteredOsmBuildings.length > 0) {
     const bWallGeo = new THREE.BoxGeometry(1, 3.8, 1);
@@ -2381,50 +2516,85 @@ export async function createOsmWorld(scene) {
     const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
     const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 });
     const redMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55 });
-    const BX = 460; // bridge centreline x
-    const BZ0 = 3260, BZ1 = 5260;
+    // Exact Payra Bridge centerline following Way 280432694: (454.0, 3787.6) -> (465.1, 4927.9) -> (471.1, 5254.5)
+    const bridgePts = [
+      { x: 454.0, z: 3787.6 },
+      { x: 465.1, z: 4927.9 },
+      { x: 471.1, z: 5254.5 },
+    ];
+    const bridgeXAtZ = (z) => {
+      if (z <= 4927.9) {
+        const t = Math.max(0, Math.min(1, (z - 3787.6) / (4927.9 - 3787.6)));
+        return 454.0 + t * (465.1 - 454.0);
+      }
+      const t = Math.max(0, Math.min(1, (z - 4927.9) / (5254.5 - 4927.9)));
+      return 465.1 + t * (471.1 - 465.1);
+    };
+    const BZ0 = 3760, BZ1 = 5254;
 
-    // Wide river water under the span (under road ribbons, east of cantonment)
-    const riverPlane = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1500), waterMat);
-    riverPlane.rotation.x = -Math.PI / 2;
-    riverPlane.position.set(1250, 0.045, 4580); // east of bridge deck only
-    riverPlane.receiveShadow = true;
-    worldGroup.add(riverPlane);
+    // White-stone / concrete approach shoulders on BOTH sides of the main C&B road leading to Payra Bridge Gate
+    const approachPts = [
+      { x: 508.5, z: 3260 },
+      { x: 496.5, z: 3354 },
+      { x: 489.0, z: 3402 },
+      { x: 469.1, z: 3542 },
+      { x: 456.8, z: 3683 },
+      { x: 454.0, z: 3788 },
+    ];
+    const approachShoulderMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78 });
+    const approachShoulderMesh = createRoadRibbon(approachPts, 34, 0.09, approachShoulderMat, 0.14);
+    if (approachShoulderMesh) worldGroup.add(approachShoulderMesh);
 
-    // Continuous concrete deck slab under both carriageway ribbons
-    const deckSlab = new THREE.Mesh(new THREE.BoxGeometry(64, 0.18, BZ1 - BZ0), concreteDark);
-    deckSlab.position.set(BX, 0.02, (BZ0 + BZ1) / 2);
-    deckSlab.receiveShadow = true;
-    worldGroup.add(deckSlab);
+    // Vibrant blue Payra River: East side starts at z=3760; West side starts south of Cantonment Road (z=4020) so Lebukhali Nagar entrance stays dry!
+    const riverEast = new THREE.Mesh(new THREE.PlaneGeometry(1900, 1260), pondWaterMat);
+    riverEast.rotation.x = -Math.PI / 2;
+    riverEast.position.set(1425, 0.02, 4390);
+    riverEast.receiveShadow = true;
+    const riverWestNorth = new THREE.Mesh(new THREE.PlaneGeometry(345, 880), pondWaterMat);
+    riverWestNorth.rotation.x = -Math.PI / 2;
+    riverWestNorth.position.set(275, 0.02, 4460);
+    const riverWestSouth = new THREE.Mesh(new THREE.PlaneGeometry(1400, 880), pondWaterMat);
+    riverWestSouth.rotation.x = -Math.PI / 2;
+    riverWestSouth.position.set(-255, 0.02, 4590);
+    riverWestSouth.receiveShadow = true;
+    const riverUnder = new THREE.Mesh(new THREE.PlaneGeometry(70, 1260), pondWaterMat);
+    riverUnder.rotation.x = -Math.PI / 2;
+    riverUnder.position.set(462, 0.012, 4390);
+    worldGroup.add(riverEast, riverWestNorth, riverWestSouth, riverUnder);
 
-    // Deck edge girders + piers, in 400m chunk groups
+    // Very Wide 36m white concrete bridge deck centered on the 20m asphalt bridge ribbon (y=0.06)
+    const bridgeDeckMesh = createRoadRibbon(bridgePts, 36, 0.06, whiteMat, 0.1);
+    if (bridgeDeckMesh) worldGroup.add(bridgeDeckMesh);
+
+    // Deck edge girders + piers centered on bridgeXAtZ(zc)
     for (let zc = BZ0 + 200; zc < BZ1; zc += 400) {
+      const cx = bridgeXAtZ(zc);
       const g = new THREE.Group();
-      g.position.set(BX, 0, zc);
+      g.position.set(cx, 0, zc);
       g.userData.viewDist = 1600;
-      [-31, 31].forEach((dx) => {
-        const girder = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.6, 402), concreteDark);
+      [-18.2, 18.2].forEach((dx) => {
+        const girder = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.2, 402), concreteDark);
         girder.position.set(dx, -0.9, 0);
         g.add(girder);
       });
-      // pier pair every chunk
-      [-24, 24].forEach((dx) => {
-        const pier = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.2, 9, 10), concreteMat);
+      [-14.5, 14.5].forEach((dx) => {
+        const pier = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.5, 9, 10), concreteMat);
         pier.position.set(dx, -4.2, 0);
         g.add(pier);
       });
-      const pierBeam = new THREE.Mesh(new THREE.BoxGeometry(58, 2.4, 4), concreteMat);
-      pierBeam.position.set(0, -1.6, 0);
+      const pierBeam = new THREE.Mesh(new THREE.BoxGeometry(33, 2.0, 3.2), concreteMat);
+      pierBeam.position.set(0, -1.5, 0);
       g.add(pierBeam);
       worldGroup.add(g); chunkGroups.push(g);
     }
 
-    // Yellow/white guard barriers both edges + median (instanced, chunked)
-    const barrierGeo = new THREE.BoxGeometry(0.7, 1.05, 11.6);
-    barrierGeo.translate(0, 0.55, 0);
+    // White guard barriers along both outer edges of the wide 36m bridge deck
+    const barrierGeo = new THREE.BoxGeometry(0.75, 1.15, 11.6);
+    barrierGeo.translate(0, 0.58, 0);
     const barrierSpots = [];
     for (let z = BZ0; z < BZ1; z += 12) {
-      barrierSpots.push({ x: BX - 30, z }, { x: BX + 30, z });
+      const cx = bridgeXAtZ(z);
+      barrierSpots.push({ x: cx - 17.4, z }, { x: cx + 17.4, z });
     }
     const barrierInst = new THREE.InstancedMesh(barrierGeo, whiteMat, barrierSpots.length);
     barrierSpots.forEach((s, i) => {
@@ -2433,120 +2603,105 @@ export async function createOsmWorld(scene) {
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       barrierInst.setMatrixAt(i, dummy.matrix);
-      barrierInst.setColorAt(i, new THREE.Color(i % 2 ? 0xfacc15 : 0xf8fafc));
+      barrierInst.setColorAt(i, whiteCol);
     });
     if (barrierInst.instanceColor) barrierInst.instanceColor.needsUpdate = true;
     barrierInst.userData.viewDist = 1100;
     worldGroup.add(barrierInst); chunkDetailMeshes.push(barrierInst);
 
-    // Bridge streetlights (tall twin-arm, bulbMat glows at night)
+    // Bridge streetlights along both outer edges (bulbMat glows at night)
     const bLampSpots = [];
     for (let z = BZ0 + 40; z < BZ1; z += 80) bLampSpots.push(z);
-    const bPoleGeo = new THREE.CylinderGeometry(0.14, 0.2, 11, 6); bPoleGeo.translate(0, 5.5, 0);
-    const bArmGeo = new THREE.BoxGeometry(7.5, 0.16, 0.16); bArmGeo.translate(0, 10.9, 0);
-    const bBulbGeo = new THREE.SphereGeometry(0.34, 10, 8); bBulbGeo.translate(0, 10.7, 0);
+    const bPoleGeo = new THREE.CylinderGeometry(0.12, 0.18, 9.5, 6); bPoleGeo.translate(0, 4.75, 0);
+    const bArmGeo = new THREE.BoxGeometry(3.2, 0.14, 0.14); bArmGeo.translate(0, 9.4, 0);
+    const bBulbGeo = new THREE.SphereGeometry(0.3, 10, 8); bBulbGeo.translate(0, 9.2, 0);
     const steelMat2 = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.65, roughness: 0.4 });
     const bPoleInst = new THREE.InstancedMesh(bPoleGeo, steelMat2, bLampSpots.length * 2);
     const bArmInst = new THREE.InstancedMesh(bArmGeo, steelMat2, bLampSpots.length * 2);
-    const bBulbInst = new THREE.InstancedMesh(bBulbGeo, bulbMat, bLampSpots.length * 4);
+    const bBulbInst = new THREE.InstancedMesh(bBulbGeo, bulbMat, bLampSpots.length * 2);
     let bi = 0, bb = 0;
     bLampSpots.forEach((z) => {
-      [-28, 28].forEach((dx) => {
-        dummy.position.set(BX + dx, 0, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
+      const cx = bridgeXAtZ(z);
+      [-17.5, 17.5].forEach((dx) => {
+        dummy.position.set(cx + dx, 0, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         bPoleInst.setMatrixAt(bi, dummy.matrix); bArmInst.setMatrixAt(bi, dummy.matrix); bi++;
-        [-3.4, 3.4].forEach((ax) => {
-          dummy.position.set(BX + dx + ax, 0, z); dummy.updateMatrix();
-          bBulbInst.setMatrixAt(bb++, dummy.matrix);
-        });
+        const inward = dx < 0 ? 1.4 : -1.4;
+        dummy.position.set(cx + dx + inward, 0, z); dummy.updateMatrix();
+        bBulbInst.setMatrixAt(bb++, dummy.matrix);
       });
     });
     [bPoleInst, bArmInst, bBulbInst].forEach((m) => { m.userData.viewDist = 1200; worldGroup.add(m); chunkDetailMeshes.push(m); });
 
-    // Two cable-stayed pylons with white stay cables
+    // Two cable-stayed (ঝুলন্ত) pylons centered on bridgeXAtZ(pz)
     [4250, 4820].forEach((pz) => {
+      const cx = bridgeXAtZ(pz);
       const g = new THREE.Group();
-      g.position.set(BX, 0, pz);
+      g.position.set(cx, 0, pz);
       g.userData.viewDist = 2600;
       const cablePts = [];
-      [-34, 34].forEach((dx) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(4.2, 88, 5.5), concreteMat);
-        leg.position.set(dx, 44, 0);
+      [-18.8, 18.8].forEach((dx) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(2.8, 76, 3.8), concreteMat);
+        leg.position.set(dx, 38, 0);
         leg.castShadow = true;
         g.add(leg);
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(3.4, 7, 4), redMat);
-        cap.position.set(dx, 91.5, 0);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(2.4, 5.5, 4), redMat);
+        cap.position.set(dx, 78.6, 0);
         cap.rotation.y = Math.PI / 4;
         g.add(cap);
-        obstacles.push({ x: BX + dx, z: pz, radius: 3.4 });
-        // stay cables: fan from upper leg to deck edges both directions
+        obstacles.push({ x: cx + dx, z: pz, radius: 2.4 });
+        // Fan white stay cables from upper pylon to bridge edges in both directions
         for (let k = 0; k < 9; k++) {
-          const topY = 52 + k * 4.2;
-          const reach = 55 + k * 42;
+          const topY = 44 + k * 3.5;
+          const reach = 45 + k * 36;
           [-1, 1].forEach((dir) => {
             cablePts.push(new THREE.Vector3(dx, topY, 0));
-            cablePts.push(new THREE.Vector3(dx * 0.88, 1.2, dir * reach));
+            cablePts.push(new THREE.Vector3(dx * 0.9, 1.2, dir * reach));
           });
         }
       });
-      // cross beams between legs (above traffic)
-      [26, 58].forEach((y) => {
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(72, 3.2, 4.4), concreteMat);
+      // Cross beams high above traffic
+      [24, 52].forEach((y) => {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(40.5, 2.6, 3.4), concreteMat);
         beam.position.set(0, y, 0);
         beam.castShadow = true;
         g.add(beam);
       });
       const cables = new THREE.LineSegments(
-        new THREE.BufferGeometry().setFromPoints(cablePts), cableMat
+        new THREE.BufferGeometry().setFromPoints(cablePts),
+        cableMat
       );
       g.add(cables);
-      worldGroup.add(g); chunkGroups.push(g);
+      worldGroup.add(g);
+      chunkGroups.push(g);
     });
 
-    // Entrance gateway with red-domed towers (north end) + sign
+    // Very Wide Grand Payra Bridge Gate spanning main C&B road + BOTH white-stone shoulders (56m wide!)
     {
+      const gx = bridgeXAtZ(3745);
       const g = new THREE.Group();
-      g.position.set(478, 0, 3360);
-      g.userData.viewDist = 1800;
-      [-47, 47].forEach((dx) => {
-        const tower = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 5.4, 26, 12), concreteMat);
-        tower.position.set(dx, 13, 0); tower.castShadow = true; g.add(tower);
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(5.2, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), redMat);
-        dome.position.set(dx, 26, 0); g.add(dome);
-        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.7, 5, 8), yellowMat);
-        spire.position.set(dx, 32.5, 0); g.add(spire);
-        obstacles.push({ x: 478 + dx, z: 3360, radius: 5.6 });
+      g.position.set(gx, 0, 3745);
+      g.userData.viewDist = 2600;
+      [-27, 27].forEach((dx) => {
+        const tower = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.8, 38, 12), concreteMat);
+        tower.position.set(dx, 19, 0); tower.castShadow = true; g.add(tower);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(3.8, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), redMat);
+        dome.position.set(dx, 38, 0); g.add(dome);
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.65, 5.2, 8), yellowMat);
+        spire.position.set(dx, 44, 0); g.add(spire);
+        obstacles.push({ x: gx + dx, z: 3745, radius: 3.8 });
       });
-      const arch = new THREE.Mesh(new THREE.BoxGeometry(100, 4.5, 3.6), concreteMat);
-      arch.position.set(0, 24, 0); arch.castShadow = true; g.add(arch);
-      const sign = createSignboardSprite('পায়রা সেতু • লেবুখালী', '#14532d', '#facc15');
-      sign.scale.set(30, 6.6, 1);
-      sign.position.set(0, 30.5, 0);
+      [28, 35].forEach((y) => {
+        const arch = new THREE.Mesh(new THREE.BoxGeometry(57, 3.4, 3.2), concreteMat);
+        arch.position.set(0, y, 0); arch.castShadow = true; g.add(arch);
+      });
+      const sign = createSignboardSprite('পায়রা সেতু • Payra Bridge', '#14532d', '#facc15');
+      sign.scale.set(46, 9.2, 1);
+      sign.position.set(0, 44, 0);
       g.add(sign);
       worldGroup.add(g); chunkGroups.push(g);
     }
-
-    // Toll plaza at south end: canopy + booths between carriageways
-    {
-      const g = new THREE.Group();
-      g.position.set(BX, 0, 5320);
-      g.userData.viewDist = 1500;
-      const canopy = new THREE.Mesh(new THREE.BoxGeometry(74, 1.4, 16), redMat);
-      canopy.position.set(0, 9.5, 0); canopy.castShadow = true; g.add(canopy);
-      [-34, -17, 0, 17, 34].forEach((dx) => {
-        const booth = new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.6, 7), whiteMat);
-        booth.position.set(dx, 2.3, 0); booth.castShadow = true; g.add(booth);
-        const roof = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.5, 8), yellowMat);
-        roof.position.set(dx, 4.85, 0); g.add(roof);
-        if (Math.abs(dx) > 20) obstacles.push({ x: BX + dx, z: 5320, radius: 2.6 });
-      });
-      const sign = createSignboardSprite('টোল প্লাজা', '#7f1d1d', '#facc15');
-      sign.scale.set(20, 4.4, 1);
-      sign.position.set(0, 13.5, 0);
-      g.add(sign);
-      worldGroup.add(g); chunkGroups.push(g);
-    }
-    console.info('[bridge] Payra bridge structure added');
+    console.info('[bridge] Single-road Payra/Lebukhali bridge + blue river added');
   }
 
   // --- Lebukhali Nagar: interior buildings, lawns, gate, hospital ---
@@ -2587,13 +2742,18 @@ export async function createOsmWorld(scene) {
         const x = gx + (cRand() - 0.5) * 18;
         const z = gz + (cRand() - 0.5) * 18;
         if (roadClearance(x, z) < 24) continue;
+        if (x > 10 && z > 3840 && z < 3960) continue; // Keep Gate 2 entrance corridor clear of buildings
         if (x > -340 && x < -170 && z > 3900 && z < 4070) continue; // hospital
         if (cRand() < 0.22) continue; // leave lawns/gaps
-        const floors = cRand() < 0.45 ? 3 : 2;
+        const floors = 5 + Math.floor(cRand() * 6); // 5-10 story tall cantonment buildings
         const w = 20 + cRand() * 12;
         const d = 13 + cRand() * 6;
         const h = floors * 3.4;
-        const mat = (floors >= 3 ? facade2 : facade1).clone();
+        const mat = facade2.clone();
+        mat.map = facade2.map.clone();
+        mat.map.wrapT = THREE.RepeatWrapping;
+        mat.map.repeat.set(1, Math.max(1, floors / 2));
+        mat.map.needsUpdate = true;
         mat.color = new THREE.Color(wallTints[Math.floor(cRand() * wallTints.length)]);
         const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
         b.position.set(x + 260, h / 2, z - 3650);
@@ -2644,38 +2804,41 @@ export async function createOsmWorld(scene) {
     cTreeTrunk.userData.viewDist = 1000; cTreeTop.userData.viewDist = 1000;
     worldGroup.add(cTreeTrunk, cTreeTop); chunkDetailMeshes.push(cTreeTrunk, cTreeTop);
 
-    // Boundary wall (west/north/south) + main gate on Cantonment Road side
+    // Road-aware Boundary Wall: automatically leaves open gaps wherever any road crosses, keeps non-road walls solid
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.85 });
-    const wallSeg = (x1, z1, x2, z2) => {
-      const len = Math.hypot(x2 - x1, z2 - z1);
-      const m = new THREE.Mesh(new THREE.BoxGeometry(len, 2.6, 0.6), wallMat);
-      m.position.set((x1 + x2) / 2 + 260, 1.3, (z1 + z2) / 2 - 3650);
-      m.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
-      m.castShadow = true;
-      cantGroup.add(m);
-    };
-    wallSeg(-690, 3240, -690, 4140);
-    wallSeg(-690, 3240, 90, 3240);
-    wallSeg(-690, 4140, 90, 4140);
-    // East wall with a gate gap (z 3868..3932) where the entrance road passes
-    wallSeg(90, 3240, 90, 3868);
-    wallSeg(90, 3932, 90, 4140);
-    // Boundary wall is a real obstacle: dense collision circles (gate gap excluded)
-    const wallCollision = (x1, z1, x2, z2) => {
-      const len = Math.hypot(x2 - x1, z2 - z1);
-      const steps = Math.max(1, Math.floor(len / 3.0));
-      for (let i = 0; i <= steps; i++) {
-        obstacles.push({ x: x1 + (x2 - x1) * (i / steps), z: z1 + (z2 - z1) * (i / steps), radius: 1.6 });
+    const addWallWithRoadGaps = (x1, z1, x2, z2) => {
+      const totalLen = Math.hypot(x2 - x1, z2 - z1);
+      const stepLen = 10;
+      const steps = Math.max(1, Math.ceil(totalLen / stepLen));
+      for (let i = 0; i < steps; i++) {
+        const t0 = i / steps;
+        const t1 = (i + 1) / steps;
+        const sx1 = x1 + (x2 - x1) * t0;
+        const sz1 = z1 + (z2 - z1) * t0;
+        const sx2 = x1 + (x2 - x1) * t1;
+        const sz2 = z1 + (z2 - z1) * t1;
+        const mx = (sx1 + sx2) * 0.5;
+        const mz = (sz1 + sz2) * 0.5;
+        if (distToSegments(mx, mz, roadSegments) < 14) continue; // Leave open where any road crosses!
+        const segLen = Math.hypot(sx2 - sx1, sz2 - sz1);
+        const m = new THREE.Mesh(new THREE.BoxGeometry(segLen, 2.6, 0.6), wallMat);
+        m.position.set(mx + 260, 1.3, mz - 3650);
+        m.rotation.y = -Math.atan2(sz2 - sz1, sx2 - sx1);
+        m.castShadow = true;
+        cantGroup.add(m);
+        for (let k = 0; k <= 2; k++) {
+          obstacles.push({ x: sx1 + (sx2 - sx1) * (k / 2), z: sz1 + (sz2 - sz1) * (k / 2), radius: 1.6 });
+        }
       }
     };
-    wallCollision(-690, 3240, -690, 4140);
-    wallCollision(-690, 3240, 90, 3240);
-    wallCollision(-690, 4140, 90, 4140);
-    wallCollision(90, 3240, 90, 3868);
-    wallCollision(90, 3932, 90, 4140);
-    // Entrance road: Cantonment Road roundabout -> gate -> internal grid (z3780 road)
+    addWallWithRoadGaps(-690, 3240, -690, 4140);
+    addWallWithRoadGaps(-690, 3240, 90, 3240);
+    addWallWithRoadGaps(-690, 4140, 90, 4140);
+    addWallWithRoadGaps(90, 3240, 90, 4140);
+
+    // Entrance road connecting Cantonment Road (140.5, 3928.3) seamlessly through Gate 2 (90, 3900) into internal grid
     const entrancePts = [
-      { x: 150, z: 3922 }, { x: 90, z: 3900 }, { x: -60, z: 3900 }, { x: -60, z: 3780 },
+      { x: 140.5, z: 3928.3 }, { x: 90, z: 3900 }, { x: -60, z: 3900 }, { x: -60, z: 3780 },
     ];
     const entranceMesh = createRoadRibbon(entrancePts, 7, 0.112, localRoadMat, 0.12);
     if (entranceMesh) worldGroup.add(entranceMesh);
@@ -2683,7 +2846,26 @@ export async function createOsmWorld(scene) {
       roadSegments.push({ x1: entrancePts[i].x, z1: entrancePts[i].z, x2: entrancePts[i + 1].x, z2: entrancePts[i + 1].z });
     }
     minimapRoads.push({ pts: entrancePts, isTrunk: false });
-    // Gate pillars + sign where Cantonment Road meets the roundabout (140,3929)
+
+    // লেবুখালী নগর গেট - ১ (Right beside main C&B highway at Cantonment Road junction!)
+    const gate1 = new THREE.Group();
+    gate1.position.set(470 + 260, 0, 3300 - 3650);
+    gate1.rotation.y = Math.atan2(359 - 496, 3724 - 3260);
+    [-9.5, 9.5].forEach((dx) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(1.4, 8.0, 1.4),
+        new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 }));
+      p.position.set(dx, 4.0, 0); p.castShadow = true; gate1.add(p);
+    });
+    const beam1 = new THREE.Mesh(new THREE.BoxGeometry(20.5, 1.4, 1.4),
+      new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 }));
+    beam1.position.set(0, 8.2, 0); gate1.add(beam1);
+    const sign1 = createSignboardSprite('লেবুখালী নগর গেট - ১', '#14532d', '#facc15');
+    sign1.scale.set(24, 5.2, 1);
+    sign1.position.set(0, 11.2, 0);
+    gate1.add(sign1);
+    cantGroup.add(gate1);
+
+    // লেবুখালী নগর গেট - ২ (South entrance at 90, 3900)
     const gate = new THREE.Group();
     gate.position.set(90 + 260, 0, 3900 - 3650);
     [-11, 11].forEach((dz) => {
@@ -2695,7 +2877,7 @@ export async function createOsmWorld(scene) {
     const beam = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 24),
       new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 }));
     beam.position.set(0, 8.2, 0); gate.add(beam);
-    const gSign = createSignboardSprite('লেবুখালী নগর', '#14532d', '#facc15');
+    const gSign = createSignboardSprite('লেবুখালী নগর গেট - ২', '#14532d', '#facc15');
     gSign.scale.set(24, 5.3, 1);
     gSign.position.set(0, 11.5, 0);
     gate.add(gSign);
@@ -2849,16 +3031,14 @@ export async function createOsmWorld(scene) {
   }
 
   function isBlockedByWater(x, z) {
-    // Bridge deck corridor stays drivable; everywhere else water blocks the car
-    const onBridgeDeck = x > 395 && x < 545 && z > 3180 && z < 5400 &&
-      distToSegments(x, z, roadSegments) < 36;
+    // Wide bridge deck corridor stays drivable; everywhere else river water blocks the car
+    const onBridgeDeck = x > 432 && x < 495 && z > 3720 && z < 5280;
     if (onBridgeDeck) return false;
     if (distToSegments(x, z, riverSegments) < 58) {
-      // A real road crossing (small bridge/culvert) stays drivable
       return distToSegments(x, z, roadSegments) >= 9;
     }
-    // Wide river plane east of the bridge span
-    if (x > 545 && z > 3800 && z < 5360) return true;
+    // Payra River span (east starts z=3760; west starts south of Cantonment Road z=4020)
+    if ((x > 454 && z > 3760 && z < 5010) || (x > 105 && x <= 454 && z > 4020 && z < 5010) || (x > -950 && z > 4155 && z < 5010)) return true;
     return false;
   }
 

@@ -463,7 +463,7 @@ export function createCar(scene, options = {}) {
     const nitroActive = state.hasNitro && input.nitro && state.fuel > 2;
     const maxSpeed = state.fuel <= 0 ? 5.5 : nitroActive ? baseMax * 1.15 : baseMax;
     const maxReverse = -18;
-    const accel = nitroActive ? 42 : 28;
+    const accel = nitroActive ? 46 : state.is2xSpeed ? 38 : 28;
     const brakeForce = 42;
     const drag = 5.2;
 
