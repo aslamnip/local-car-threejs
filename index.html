@@ -17,20 +17,33 @@
   </script>
 </head>
 <body>
-  <!-- Gaming Loading / Splash Interface (shown immediately until map & 3D scene are ready) -->
+  <!-- Pro Gaming Splash / Loading Interface (shown immediately until map & 3D scene are ready) -->
   <div id="loading-screen" class="loading-screen">
-    <div class="loading-card">
-      <div class="loading-spinner"></div>
-      <div class="brand-title">LOCAL DRIVE <span class="badge">3D</span></div>
-      <p id="loading-status" class="loading-status">Loading Local Map & Roads...</p>
+    <div class="loading-bg-grid"></div>
+    <div class="loading-center">
+      <div class="loading-emblem">
+        <div class="loading-rpm-ring"></div>
+        <svg class="loading-car-svg" viewBox="0 0 120 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M12 36L24 19C28 13 35 10 43 10H75C84 10 91 13 96 20L109 36V44C109 46.2 107.2 48 105 48H99C99 42.5 94.5 38 89 38C83.5 38 79 42.5 79 48H41C41 42.5 36.5 38 31 38C25.5 38 21 42.5 21 48H15C13.3 48 12 46.7 12 45V36Z" fill="#ff6b2b"/>
+          <path d="M31 24L39 14H74L84 24H31Z" fill="#0b101b"/>
+          <circle cx="31" cy="48" r="7" fill="#f8fafc"/>
+          <circle cx="89" cy="48" r="7" fill="#f8fafc"/>
+          <rect x="14" y="32" width="11" height="4" rx="2" fill="#fde047"/>
+          <rect x="96" y="32" width="11" height="4" rx="2" fill="#fde047"/>
+        </svg>
+      </div>
+      <div class="loading-title">LOCAL DRIVE <span class="badge">3D</span></div>
+      <p class="loading-edition">BAKERGANJ &amp; SIKDER BARI EDITION</p>
+    </div>
+    <div class="loading-footer">
+      <div class="loading-meta">
+        <span id="loading-status" class="loading-status">Loading Local Map &amp; Roads...</span>
+        <span id="loading-pct" class="loading-pct">18%</span>
+      </div>
       <div class="loading-bar-track">
         <div id="loading-bar-fill" class="loading-bar-fill"></div>
       </div>
-      <div class="loading-meta">
-        <span>Please Wait</span>
-        <span id="loading-pct">18%</span>
-      </div>
-      <p class="loading-tip">Tip: Tap 2x above GAS for 250 KM/H • Drag screen for 360° Look</p>
+      <p class="loading-tip">TIP: Tap 2x above GAS for 250 KM/H • Drag screen for 360° Look</p>
     </div>
   </div>
 
