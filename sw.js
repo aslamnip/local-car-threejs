@@ -1,4 +1,4 @@
-const CACHE_NAME = 'local-drive-3d-v1';
+const CACHE_NAME = 'local-drive-3d-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -34,16 +34,33 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Cache-first with background revalidation (fast offline/cached load + auto-updates when online)
+// Network-first for HTML/JS/CSS (always fresh on update); Cache-first for heavy .glb/.json assets
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.hostname.includes('firebasedatabase.app')) return;
 
-  event.respondWith(
-    caches.match(req).then((cached) => {
-      const networkFetch = fetch(req)
+  const isHeavyAsset = url.pathname.endsWith('.glb') || url.pathname.endsWith('.json');
+
+  if (isHeavyAsset) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        const networkFetch = fetch(req)
+          .then((res) => {
+            if (res && res.ok) {
+              const copy = res.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+            }
+            return res;
+          })
+          .catch(() => cached);
+        return cached || networkFetch;
+      })
+    );
+  } else {
+    event.respondWith(
+      fetch(req)
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
@@ -51,8 +68,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
-  );
+        .catch(() => caches.match(req))
+    );
+  }
 });

@@ -54,8 +54,23 @@ const camera = new THREE.PerspectiveCamera(
   3000
 );
 
+const loadingScreen = document.getElementById('loading-screen');
+const loadingBarFill = document.getElementById('loading-bar-fill');
+const loadingPct = document.getElementById('loading-pct');
+const loadingStatus = document.getElementById('loading-status');
+
+function setLoadProgress(pct, text) {
+  if (loadingBarFill) loadingBarFill.style.width = `${pct}%`;
+  if (loadingPct) loadingPct.textContent = `${pct}%`;
+  if (loadingStatus && text) loadingStatus.textContent = text;
+}
+
+setLoadProgress(28, 'Loading Local Map & Roads...');
+
 // Build selected World (Real OSM Area vs Coastal Hills), Car, Weather & Environment
 const world = mapMode === 'osm' ? await createOsmWorld(scene) : createWorld(scene);
+setLoadProgress(68, 'Preparing BMW i8 & 3D World...');
+
 const car = createCar(
   scene,
   mapMode === 'osm' ? { flatWorld: true, spawnPoint: world.spawnPoint } : {}
@@ -65,6 +80,16 @@ const env = createEnvironment(scene, world, weather, car, renderer);
 const audio = createAudio();
 const missions = mapMode === 'osm' ? createMissionManager(scene, world.landmarks, world.roadSegments) : null;
 const traffic = mapMode === 'osm' ? createTraffic(scene, world.trunkPaths) : null;
+
+setLoadProgress(92, 'Starting Engine & Shaders...');
+renderer.render(scene, camera);
+setLoadProgress(100, 'Ready to Drive!');
+if (loadingScreen) {
+  setTimeout(() => {
+    loadingScreen.classList.add('fade-out');
+    setTimeout(() => loadingScreen.classList.add('hidden'), 460);
+  }, 180);
+}
 
 // Garage Upgrades persisted in localStorage
 const UPGRADES_KEY = 'hd3d_upgrades';
@@ -554,7 +579,7 @@ function pauseForBackground() {
   Object.keys(input).forEach((k) => {
     input[k] = false;
   });
-  audio.suspend();
+  if (audio.suspend) audio.suspend();
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -562,7 +587,7 @@ document.addEventListener('visibilitychange', () => {
     pauseForBackground();
   } else {
     isPaused = false;
-    if (isPlaying) audio.resume();
+    if (isPlaying && audio.resume) audio.resume();
     lastTime = performance.now();
     requestAnimationFrame(animate);
   }
@@ -570,7 +595,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', pauseForBackground);
 window.addEventListener('blur', pauseForBackground);
 window.addEventListener('focus', () => {
-  if (!document.hidden && isPlaying) audio.resume();
+  if (!document.hidden && isPlaying && audio.resume) audio.resume();
 });
 
 const camTargetPos = new THREE.Vector3();

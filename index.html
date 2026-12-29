@@ -17,6 +17,23 @@
   </script>
 </head>
 <body>
+  <!-- Gaming Loading / Splash Interface (shown immediately until map & 3D scene are ready) -->
+  <div id="loading-screen" class="loading-screen">
+    <div class="loading-card">
+      <div class="loading-spinner"></div>
+      <div class="brand-title">LOCAL DRIVE <span class="badge">3D</span></div>
+      <p id="loading-status" class="loading-status">Loading Local Map & Roads...</p>
+      <div class="loading-bar-track">
+        <div id="loading-bar-fill" class="loading-bar-fill"></div>
+      </div>
+      <div class="loading-meta">
+        <span>Please Wait</span>
+        <span id="loading-pct">18%</span>
+      </div>
+      <p class="loading-tip">Tip: Tap 2x above GAS for 250 KM/H • Drag screen for 360° Look</p>
+    </div>
+  </div>
+
   <canvas id="game-canvas" role="img" aria-label="Interactive 3D open-world car driving game"></canvas>
 
   <!-- Start Screen Menu (Shown on page load & when Exit is clicked) -->

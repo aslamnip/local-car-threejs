@@ -38,6 +38,94 @@ body {
   display: none !important;
 }
 
+/* Gaming Loading Screen */
+.loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 107, 43, 0.2), #0b101b 70%);
+  transition: opacity 0.45s ease;
+}
+
+.loading-screen.fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.loading-card {
+  width: 100%;
+  max-width: 340px;
+  padding: 24px 22px;
+  border-radius: 20px;
+  background: rgba(12, 16, 24, 0.9);
+  border: 1px solid rgba(255, 107, 43, 0.35);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 36px rgba(255, 107, 43, 0.15);
+  text-align: center;
+}
+
+.loading-spinner {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.12);
+  border-top-color: var(--accent);
+  border-right-color: #fbbf24;
+  animation: spinLoader 0.85s linear infinite;
+}
+
+@keyframes spinLoader {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.loading-status {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.loading-bar-track {
+  margin-top: 14px;
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.loading-bar-fill {
+  width: 18%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff6b2b, #fbbf24);
+  box-shadow: 0 0 12px rgba(255, 107, 43, 0.7);
+  transition: width 0.3s ease;
+}
+
+.loading-meta {
+  margin-top: 8px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.loading-tip {
+  margin-top: 12px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
 /* Fullscreen Start Menu Overlay */
 .start-overlay {
   position: fixed;
