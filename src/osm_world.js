@@ -149,6 +149,25 @@ function createHighwayTexture() {
     ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
   }
 
+  // Tar patches and cracks
+  for (let i = 0; i < 26; i++) {
+    ctx.fillStyle = `rgba(10,12,16,${0.25 + Math.random() * 0.3})`;
+    ctx.fillRect(24 + Math.random() * 200, Math.random() * 256, 14 + Math.random() * 42, 8 + Math.random() * 26);
+  }
+  ctx.strokeStyle = 'rgba(8,10,14,0.65)';
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 14; i++) {
+    let cx = 30 + Math.random() * 196;
+    let cy = Math.random() * 256;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    for (let k = 0; k < 5; k++) {
+      cx += (Math.random() - 0.5) * 26;
+      cy += 12 + Math.random() * 22;
+      ctx.lineTo(cx, cy);
+    }
+    ctx.stroke();
+  }
   ctx.fillStyle = '#f1f5f9';
   ctx.fillRect(10, 0, 6, 256);
   ctx.fillRect(240, 0, 6, 256);
@@ -177,6 +196,19 @@ function createLocalRoadTexture() {
     ctx.fillStyle = `rgb(${shade},${shade},${shade + 3})`;
     ctx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
   }
+  for (let i = 0; i < 20; i++) {
+    ctx.fillStyle = `rgba(24,24,28,${0.2 + Math.random() * 0.3})`;
+    ctx.fillRect(12 + Math.random() * 100, Math.random() * 128, 10 + Math.random() * 30, 6 + Math.random() * 18);
+  }
+  // Dusty dirt shoulders bleeding onto the asphalt edge
+  for (let i = 0; i < 700; i++) {
+    const edge = Math.random() < 0.5 ? Math.random() * 13 : 115 + Math.random() * 13;
+    ctx.fillStyle = 'rgba(168,144,104,0.55)';
+    ctx.fillRect(edge, Math.random() * 128, 2.4, 2.4);
+  }
+  ctx.fillStyle = 'rgba(226,232,240,0.75)';
+  ctx.fillRect(61, 8, 5, 40);
+  ctx.fillRect(61, 80, 5, 40);
   ctx.fillStyle = '#cbd5e1';
   ctx.fillRect(4, 0, 3, 128);
   ctx.fillRect(121, 0, 3, 128);
@@ -846,9 +878,340 @@ function buildLandmarkStructure(item, obstacles) {
     if (item.rotY) group.rotation.y = item.rotY;
     group.add(board);
     obstacles.push({ x: item.x, z: item.z, radius: 1.5 });
+  } else if (item.type === 'park') {
+    // Sikder Dream Park (সিকদার ড্রিম পার্ক) in the open field west of Aslam Sikder's house road
+    // Centered at world (-115, -515); item anchor at (-115, -515)
+    const cx = 0;
+    const cz = 0;
+
+    // 1) Entrance Arch Gate spanning the approach road at world (-52, -518) => local (63, 0, -3)
+    const gateGroup = new THREE.Group();
+    gateGroup.position.set(63, 0, -3);
+    gateGroup.rotation.y = Math.atan2(-73 - -27.7, -515 - -520.6);
+    const gatePillarMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.45 });
+    const gateGoldMat = new THREE.MeshStandardMaterial({
+      color: 0xf472b6,
+      emissive: 0xdb2777,
+      emissiveIntensity: 0.45,
+      roughness: 0.3,
+    });
+    [-5.2, 5.2].forEach((px) => {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 5.6, 10), gatePillarMat);
+      pillar.position.set(px, 2.8, 0);
+      pillar.castShadow = true;
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 8), gateGoldMat);
+      cap.position.set(px, 5.8, 0);
+      gateGroup.add(pillar, cap);
+      obstacles.push({
+        x: item.x + 63 + px * Math.cos(gateGroup.rotation.y),
+        z: item.z - 3 - px * Math.sin(gateGroup.rotation.y),
+        radius: 0.9,
+      });
+    });
+    const archBeam = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.9, 1.0), gateGoldMat);
+    archBeam.position.set(0, 5.4, 0);
+    gateGroup.add(archBeam);
+    const gateSign = createSignboardSprite('সিকদার ড্রিম পার্ক • Sikder Dream Park', '#831843', '#fbcfe8');
+    gateSign.position.set(0, 7.2, 0);
+    gateGroup.add(gateSign);
+    group.add(gateGroup);
+
+    // 2) Lush Central Park Lawn inside the drivable oval loop
+    const lawn = new THREE.Mesh(
+      new THREE.CircleGeometry(30, 32),
+      new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.88 })
+    );
+    lawn.rotation.x = -Math.PI / 2;
+    lawn.position.set(cx, 0.04, cz);
+    lawn.receiveShadow = true;
+    group.add(lawn);
+
+    // 3) Glowing Dream Fountain in the heart of the park
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+    const waterGlowMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.55,
+      roughness: 0.12,
+      metalness: 0.2,
+    });
+    const outerRim = new THREE.Mesh(new THREE.TorusGeometry(8.2, 0.55, 10, 28), marbleMat);
+    outerRim.rotation.x = Math.PI / 2;
+    outerRim.position.set(cx, 0.45, cz);
+    const poolWater = new THREE.Mesh(new THREE.CylinderGeometry(8.0, 8.0, 0.45, 28), waterGlowMat);
+    poolWater.position.set(cx, 0.25, cz);
+    const midPedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 2.4, 14), marbleMat);
+    midPedestal.position.set(cx, 1.2, cz);
+    const upperBasin = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 1.4, 0.65, 18), marbleMat);
+    upperBasin.position.set(cx, 2.4, cz);
+    const sprayMat = new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      emissive: 0x7dd3fc,
+      emissiveIntensity: 0.75,
+      transparent: true,
+      opacity: 0.78,
+    });
+    const sprayCone = new THREE.Mesh(new THREE.ConeGeometry(2.6, 4.6, 16, 1, true), sprayMat);
+    sprayCone.rotation.x = Math.PI;
+    sprayCone.position.set(cx, 4.5, cz);
+    group.add(outerRim, poolWater, midPedestal, upperBasin, sprayCone);
+    obstacles.push({ x: item.x + cx, z: item.z + cz, radius: 8.8 });
+
+    const parkSign = createSignboardSprite(item.label, '#9d174d', '#fde047');
+    parkSign.position.set(cx, 8.6, cz);
+    group.add(parkSign);
+
+    // 4) Dreamy Flower Ring, Benches & Warm Lamp Posts around the central lawn
+    const flowerColors = [0xf472b6, 0xfacc15, 0xc084fc, 0x38bdf8, 0xffffff];
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.4 });
+    const lampMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 1.4,
+    });
+    const benchWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 });
+
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      const fx = cx + Math.cos(ang) * 14.5;
+      const fz = cz + Math.sin(ang) * 14.5;
+      const flowerPatch = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.65, 0),
+        new THREE.MeshStandardMaterial({ color: flowerColors[i % flowerColors.length], roughness: 0.5 })
+      );
+      flowerPatch.position.set(fx, 0.55, fz);
+      group.add(flowerPatch);
+
+      if (i % 2 === 0) {
+        // Warm Park Lamp Post along inner loop border
+        const lx = cx + Math.cos(ang) * 26;
+        const lz = cz + Math.sin(ang) * 22;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 4.4, 8), poleMat);
+        post.position.set(lx, 2.2, lz);
+        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), lampMat);
+        globe.position.set(lx, 4.55, lz);
+        group.add(post, globe);
+      }
+
+      if (i % 4 === 1) {
+        // Park Bench facing the fountain
+        const bx = cx + Math.cos(ang) * 18;
+        const bz = cz + Math.sin(ang) * 16;
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.5, 0.9), benchWoodMat);
+        bench.position.set(bx, 0.45, bz);
+        bench.rotation.y = -ang + Math.PI / 2;
+        group.add(bench);
+      }
+    }
+
+    // 5) Outer Dream Park Blossom & Palm Trees (clear of the 42x36 drivable oval loop!)
+    const trunkMatPark = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 });
+    const blossomColors = [0xf472b6, 0xe879f9, 0x22c55e, 0xfb7185];
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2 + 0.12;
+      const tx = cx + Math.cos(ang) * 52;
+      const tz = cz + Math.sin(ang) * 45;
+      // Leave entrance corridor open on the east side toward the main Sikdar Bari road
+      if (tx > 36 && Math.abs(tz) < 14) continue;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.38, 4.0, 7), trunkMatPark);
+      trunk.position.set(tx, 2.0, tz);
+      trunk.castShadow = true;
+      const canopy = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(2.5, 1),
+        new THREE.MeshStandardMaterial({
+          color: blossomColors[i % blossomColors.length],
+          roughness: 0.72,
+          flatShading: true,
+        })
+      );
+      canopy.position.set(tx, 5.2, tz);
+      canopy.castShadow = true;
+      group.add(trunk, canopy);
+      obstacles.push({ x: item.x + tx, z: item.z + tz, radius: 1.4 });
+    }
   }
 
   return group;
+}
+
+
+// ---- Visual upgrade: procedural textures (no external assets) ----
+function seededRand(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function createGroundTexture() {
+  const rand = seededRand(1234567);
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 512, 512);
+  // Soft mottled patches (multiplied by season ground colour)
+  for (let i = 0; i < 900; i++) {
+    const g = 205 + Math.floor(rand() * 50);
+    ctx.fillStyle = `rgba(${g},${g},${g},0.35)`;
+    ctx.beginPath();
+    ctx.ellipse(rand() * 512, rand() * 512, 8 + rand() * 42, 6 + rand() * 26, rand() * 3.14, 0, 6.29);
+    ctx.fill();
+  }
+  // Fine grass speckle
+  for (let i = 0; i < 26000; i++) {
+    const g = 165 + Math.floor(rand() * 90);
+    ctx.fillStyle = `rgb(${g},${g},${g})`;
+    ctx.fillRect(rand() * 512, rand() * 512, 1.6, 2.6);
+  }
+  // Dry earth flecks
+  for (let i = 0; i < 2600; i++) {
+    ctx.fillStyle = 'rgba(190,190,190,0.5)';
+    ctx.fillRect(rand() * 512, rand() * 512, 2.2, 1.6);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(360, 360);
+  tex.anisotropy = 8;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createFacadeTexture(floors = 2) {
+  const rand = seededRand(987654);
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f4f1ea';
+  ctx.fillRect(0, 0, 256, 256);
+  // Plaster noise + horizontal floor band
+  for (let i = 0; i < 5000; i++) {
+    const v = 225 + Math.floor(rand() * 30);
+    ctx.fillStyle = `rgb(${v},${v - 4},${v - 12})`;
+    ctx.fillRect(rand() * 256, rand() * 256, 2, 2);
+  }
+  ctx.fillStyle = 'rgba(148,120,90,0.55)';
+  ctx.fillRect(0, 246, 256, 10);
+  if (floors >= 2) {
+    ctx.fillStyle = 'rgba(120,90,70,0.35)';
+    ctx.fillRect(0, 118, 256, 5);
+  }
+  // Windows with frames and slight glass gradient
+  for (const wx of [28, 104, 180]) {
+    for (const wy of floors >= 2 ? [26, 142] : [92]) {
+      ctx.fillStyle = '#7c5a3a';
+      ctx.fillRect(wx - 3, wy - 3, 54, 72);
+      const grad = ctx.createLinearGradient(wx, wy, wx + 48, wy + 66);
+      grad.addColorStop(0, '#9fc6dd');
+      grad.addColorStop(0.5, '#3d5a6e');
+      grad.addColorStop(1, '#22384a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(wx, wy, 48, 66);
+      ctx.fillStyle = '#7c5a3a';
+      ctx.fillRect(wx + 22, wy, 4, 66);
+      ctx.fillRect(wx, wy + 31, 48, 4);
+    }
+  }
+  if (floors < 2) {
+    ctx.fillStyle = '#6b4a2f';
+    ctx.fillRect(104, 150, 48, 96);
+    ctx.fillStyle = '#54382a';
+    ctx.fillRect(110, 158, 36, 82);
+    ctx.fillStyle = '#d9c27a';
+    ctx.beginPath(); ctx.arc(140, 202, 4, 0, 6.29); ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createTinRoofTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 128, 128);
+  for (let x = 0; x < 128; x += 8) {
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(x, 0, 2, 128);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(x + 3, 0, 2, 128);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
+
+
+// One grass tuft = tapered solid blades with vertex-colour gradient
+function createGrassTuftGeometry() {
+  const rand = seededRand(13579);
+  const positions = [];
+  const normals = [];
+  const colors = [];
+  const indices = [];
+  const baseCol = [0.55, 0.72, 0.42];
+  const tipCol = [1.05, 1.2, 0.72];
+  let v = 0;
+  for (let b = 0; b < 11; b++) {
+    const a = rand() * Math.PI * 2;
+    const r = rand() * 0.34;
+    const bx = Math.cos(a) * r;
+    const bz = Math.sin(a) * r;
+    const h = 0.55 + rand() * 0.55;
+    const lean = 0.12 + rand() * 0.3;
+    const lx = Math.cos(a) * lean;
+    const lz = Math.sin(a) * lean;
+    const px = -Math.sin(a) * 0.055;
+    const pz = Math.cos(a) * 0.055;
+    positions.push(bx - px, 0, bz - pz, bx + px, 0, bz + pz, bx + lx, h, bz + lz);
+    for (let n = 0; n < 3; n++) normals.push(0, 1, 0);
+    colors.push(...baseCol, ...baseCol, ...tipCol);
+    indices.push(v, v + 1, v + 2);
+    v += 3;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  return geo;
+}
+
+// Minimal geometry merge (position/normal/uv, indexed) — avoids an addons import
+function mergeGeometriesSimple(geos) {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+  let offset = 0;
+  geos.forEach((g) => {
+    const ng = g.index ? g.toNonIndexed() : g;
+    const pos = ng.getAttribute('position');
+    const nor = ng.getAttribute('normal');
+    const uv = ng.getAttribute('uv');
+    for (let i = 0; i < pos.count; i++) {
+      positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+      normals.push(nor.getX(i), nor.getY(i), nor.getZ(i));
+      uvs.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
+      indices.push(offset + i);
+    }
+    offset += pos.count;
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
 }
 
 export async function createOsmWorld(scene) {
@@ -866,6 +1229,9 @@ export async function createOsmWorld(scene) {
   scene.add(worldGroup);
 
   const obstacles = [];
+  // Chunk/radius loading registry: detail objects toggled by distance to car
+  const chunkDetailMeshes = []; // InstancedMeshes to split into spatial chunks
+  const chunkGroups = []; // positioned groups (landmarks/houses/walls/ponds)
   const windUniforms = {
     uTime: { value: 0 },
     uWindStrength: { value: 1.0 },
@@ -876,6 +1242,7 @@ export async function createOsmWorld(scene) {
   groundGeo.rotateX(-Math.PI / 2);
   const groundMat = new THREE.MeshStandardMaterial({
     color: 0x3b7a38,
+    map: createGroundTexture(),
     roughness: 0.94,
     metalness: 0.02,
   });
@@ -1021,6 +1388,19 @@ export async function createOsmWorld(scene) {
       { x: 395, z: -3190 },
       { x: 425, z: -3240 },
     ],
+    // Sikder Dream Park Entrance & Drivable Oval Loop (circled open field across from Aslam Sikder's house!)
+    [
+      { x: -27.7, z: -520.6 },
+      { x: -52, z: -518 },
+      { x: -73, z: -515 },
+    ],
+    Array.from({ length: 17 }, (_, idx) => {
+      const a = (idx / 16) * Math.PI * 2;
+      return {
+        x: Math.round((-115 + Math.cos(a) * 42) * 10) / 10,
+        z: Math.round((-515 + Math.sin(a) * 36) * 10) / 10,
+      };
+    }),
   ];
 
   extraLocalRoads.forEach((pts) => {
@@ -1048,14 +1428,14 @@ export async function createOsmWorld(scene) {
     { x: 368, z: -2565, w: 18, d: 28, paved: true }, // Blue pond in front of Helipad Mini Stadium
     { x: 186, z: -3165, w: 46, d: 52, triangle: true }, // 3-corner large blue pond in Bakerganj Choumatha wedge
   ];
-  ponds.forEach((p) => worldGroup.add(buildPond(p, pondWaterMat)));
+  ponds.forEach((p) => { const g = buildPond(p, pondWaterMat); worldGroup.add(g); chunkGroups.push(g); });
 
   // Playground / Football Field on the RIGHT (west) side of Hasnaina Mosque Road
   const playground = { x: -72, z: 52, w: 26, d: 22 };
-  worldGroup.add(buildPlayground(playground.x, playground.z, playground.w, playground.d));
+  { const g = buildPlayground(playground.x, playground.z, playground.w, playground.d); worldGroup.add(g); chunkGroups.push(g); }
   // Ruhitarpar Primary School Field & Helipad Mini Stadium
-  worldGroup.add(buildPlayground(408, -2120, 20, 14, 'স্কুল মাঠ'));
-  worldGroup.add(buildPlayground(425, -2565, 58, 44, 'হ্যালিপ্যাড মিনি স্টেডিয়াম', { helipad: true }));
+  { const g = buildPlayground(408, -2120, 20, 14, 'স্কুল মাঠ'); worldGroup.add(g); chunkGroups.push(g); }
+  { const g = buildPlayground(425, -2565, 58, 44, 'হ্যালিপ্যাড মিনি স্টেডিয়াম', { helipad: true }); worldGroup.add(g); chunkGroups.push(g); }
 
   // Major Landmarks
   const landmarks = [
@@ -1091,6 +1471,8 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'জনাব সাইফুল স্টোর', x: 62, z: -19, color: '#f97316' },
     // Sikdar Coaching Center on the North-West side of the road at the end of Jamina School
     { type: 'madrasa', label: 'সিকদার কোচিং সেন্টার', x: -34, z: -34, color: '#8b5cf6' },
+    // Sikder Dream Park (Drivable scenic park in the open field across from Aslam Sikder's house)
+    { type: 'park', label: 'সিকদার ড্রিম পার্ক', missionName: 'সিকদার ড্রিম পার্ক', x: -115, z: -515, color: '#ec4899' },
     // Road Signboard BESIDE the entrance of Sarder Bari Road & Outside Chara Bari Jungle
     { type: 'roadsign', label: 'সরদার বাড়ি রোড', x: -102, z: -28, color: '#10b981' },
     { type: 'roadsign', label: 'ছাড়া বাড়ি জঙ্গল', x: -130, z: -18, color: '#15803d' },
@@ -1111,10 +1493,10 @@ export async function createOsmWorld(scene) {
     // Bhangapul Bridge (small culvert, no canal), Bhangapul Road (WEST) & Jomaddar Bari Road (EAST)
     { type: 'bridge', smallBridge: true, label: 'ভাঙ্গাপুল ব্রিজ', x: 650, z: -610, rotationY: 0.04, color: '#0ea5e9' },
     { type: 'roadsign', label: 'ভাঙ্গাপুল রোড', x: 634, z: -650, color: '#10b981' },
-    { type: 'roadsign', label: 'জোমাদ্দার বাড়ি রোড', x: 668, z: -616, color: '#10b981' },
+    { type: 'roadsign', label: 'জোমাদ্দার বাড়ি রোড', x: 667, z: -610, color: '#10b981' },
     // Varpasha Bottola, Small Bridge south of Banyan trees (no canal), Mishu Filling Station & Ruhitarpar School (NW corner)
     { type: 'bridge', smallBridge: true, label: 'ভরপাশা ব্রিজ', x: 515, z: -1790, rotationY: -0.2, color: '#0ea5e9' },
-    { type: 'shop', label: 'ভরপাশা বটতলা', x: 522, z: -1855, color: '#f97316' },
+    { type: 'shop', label: 'ভরপাশা বটতলা', x: 535, z: -1843, color: '#f97316' },
     { type: 'shop', label: 'রয়্যাল এন্টারপ্রাইজ (RFC)', x: 524, z: -1800, color: '#f97316' },
     { type: 'fuel', label: 'মিশু ফিলিং স্টেশন', x: 472, z: -2142, color: '#3b82f6' },
     { type: 'roadsign', label: 'ফিহা ব্রিকস লেন', x: 462, z: -2112, color: '#10b981' },
@@ -1144,13 +1526,13 @@ export async function createOsmWorld(scene) {
     { type: 'hospital', w: 18, d: 10, label: 'জাহানারা ক্লিনিক অ্যান্ড ডায়াগনস্টিক সেন্টার', x: -560, z: -3700, color: '#ef4444' },
     { type: 'hospital', w: 16, d: 10, label: 'বাকেরগঞ্জ পশু হাসপাতাল', x: 790, z: -3950, color: '#ef4444' },
     { type: 'shop', label: 'বাকেরগঞ্জ গেস্ট হাউস', x: 860, z: -3710, color: '#ec4899' },
-    { type: 'shop', label: 'সাহেবগঞ্জ খেয়াঘাট', x: 220, z: -3620, color: '#0ea5e9' },
+    { type: 'shop', label: 'সাহেবগঞ্জ খেয়াঘাট', x: 212, z: -3620, color: '#0ea5e9' },
     { type: 'shop', label: 'বাকেরগঞ্জ বাস স্ট্যান্ড মার্কেট', x: -406, z: -3893, color: '#f97316' },
     { type: 'shop', label: 'সাকুরা পরিবহন কাউন্টার, বাকেরগঞ্জ', x: -445, z: -4040, color: '#ef4444' },
     { type: 'mosque', label: 'বাকেরগঞ্জ বাস টার্মিনাল মসজিদ', x: -455, z: -3825, color: '#10b981' },
     { type: 'madrasa', label: 'ফিউচার ফোকাস কোচিং সেন্টার', x: -435, z: -3965, color: '#8b5cf6' },
-    { type: 'shop', label: 'বি রিভার ক্যাফে (B River Cafe)', x: 40, z: -3965, color: '#f97316' },
-    { type: 'roadsign', label: 'সদর রোড (Sadar Rd)', x: -120, z: -3955, color: '#10b981' },
+    { type: 'shop', label: 'বি রিভার ক্যাফে (B River Cafe)', x: 41, z: -3958, color: '#f97316' },
+    { type: 'roadsign', label: 'সদর রোড (Sadar Rd)', x: -119, z: -3949, color: '#10b981' },
     { type: 'roadsign', label: 'টিএনটি রোড (TnT Road)', x: 115, z: -3580, color: '#10b981' },
     { type: 'mosque', label: 'উত্তর ভরপাশা জামে মসজিদ', x: 385, z: -3720, color: '#10b981' },
     { type: 'mosque', label: 'আল মদিনা জামে মসজিদ', x: 540, z: -3415, color: '#10b981' },
@@ -1183,6 +1565,30 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'স্পর্শ ট্রেডিং কর্পোরেশন', x: 228, z: -3915, color: '#f97316' },
     { type: 'madrasa', label: 'আইডিয়াল একাডেমিক কেয়ার', x: 280, z: -3955, color: '#8b5cf6' },
     { type: 'shop', label: 'বরিশাল ইব্রাহিম অ্যাম্বুলেন্স', x: 245, z: -3745, color: '#3b82f6' },
+    // Expanded-area landmarks from OSM named nodes (west/east/south corridors)
+    { type: 'shop', label: 'রহমগঞ্জ বাজার', x: -1780, z: -3339, color: '#f97316' },
+    { type: 'shop', label: 'কালিগঞ্জ বাজার', x: -2103, z: -2094, color: '#f97316' },
+    { type: 'mosque', label: 'কালিগঞ্জ মসজিদ', x: -2126, z: -2010, color: '#10b981' },
+    { type: 'shop', label: 'পাদ্রিশিবপুর নতুন বাজার', x: -2849, z: -1383, color: '#f97316' },
+    { type: 'shop', label: 'কালাসকাঠি খেয়াঘাট', x: 1551, z: -3105, color: '#0ea5e9' },
+    { type: 'shop', label: 'পাটাবুনিয়া ফেরি ঘাট', x: 4514, z: 2323, color: '#0ea5e9' },
+    { type: 'roadsign', label: 'লেবুখালী', x: 507, z: 4764, color: '#facc15' },
+    { type: 'shop', label: 'লেবুখালী বাস স্টেশন', x: 476, z: 5684, color: '#f97316' },
+    { type: 'school', floors: 2, label: 'জনতা কলেজ, দুমকি', x: 4289, z: 4424, color: '#3b82f6' },
+    { type: 'roadsign', label: 'দুমকি', x: 5277, z: 5020, color: '#facc15' },
+    { type: 'shop', label: 'পুরাতন লঞ্চ ঘাট, বাকেরগঞ্জ', x: 219, z: -4096, color: '#0ea5e9' },
+    { type: 'mosque', label: 'বাকেরগঞ্জ উপজেলা জামে মসজিদ', x: 966, z: -3586, color: '#10b981' },
+    { type: 'supermarket', label: 'বাকেরগঞ্জ সিটি সুপার মার্কেট', x: 236, z: -3057, color: '#3b82f6' },
+    { type: 'madrasa', label: 'লেবুখালী দাখিল মাদ্রাসা', x: 1693, z: 5023, color: '#10b981' },
+    // দাদুর হাট bazar (22.485363, 90.342732 -> x629, z2255), east of highway
+    { type: 'supermarket', label: 'দাদুর হাট বাজার', x: 640, z: 2255, color: '#f97316' },
+    { type: 'shop', label: 'দাদুর হাট দোকান', x: 618, z: 2218, color: '#f59e0b' },
+    { type: 'shop', label: 'দাদুর হাট দোকান', x: 665, z: 2228, color: '#22c55e' },
+    { type: 'shop', label: 'দাদুর হাট দোকান', x: 620, z: 2295, color: '#3b82f6' },
+    { type: 'shop', label: 'দাদুর হাট দোকান', x: 668, z: 2290, color: '#ec4899' },
+    { type: 'mosque', label: 'দাদুর হাট জামে মসজিদ', x: 700, z: 2252, color: '#10b981' },
+    // দুধলমৌ মাধ্যমিক বিদ্যালয়: by highway south of Dadur Hat (near Dudhal Mow mosque area)
+    { type: 'school', floors: 2, label: 'দুধলমৌ মাধ্যমিক বিদ্যালয়', x: 612, z: 2785, color: '#3b82f6' },
     // Tall White Highway Billboards (sample-style) along roadsides
     { type: 'banner', label: 'আসন্ন নির্বাচনে মেম্বার পদপ্রার্থী বড় ভাইকে দোয়া ও ভোট দিন!', x: -334, z: -3805, bg: '#b91c1c', rotY: 0.4 },
     { type: 'banner', label: 'জননেতা ও প্রিয় লিডার বড় ভাইয়ের পক্ষ থেকে শুভেচ্ছা!', x: 310, z: -3040, bg: '#1d4ed8', rotY: 0.25 },
@@ -1190,7 +1596,7 @@ export async function createOsmWorld(scene) {
     { type: 'banner', label: 'প্রিয় লিডারের সালাম নিন — চা-সিঙ্গারা ফ্রি (শুধু স্বপ্নে!)', x: 652, z: 120, bg: '#7e22ce', rotY: -0.2 },
     { type: 'banner', label: 'ভোট দিলে রাস্তা চওড়া হবে, না দিলেও গাড়ি চলবে — মেম্বার পদপ্রার্থী', x: 18, z: -38, bg: '#c2410c', rotY: 0 },
   ];
-  landmarks.forEach((lm) => worldGroup.add(buildLandmarkStructure(lm, obstacles)));
+  landmarks.forEach((lm) => { const g = buildLandmarkStructure(lm, obstacles); worldGroup.add(g); chunkGroups.push(g); });
 
   // Automatically connect any landmark > 22m from a road with a paved access road to its entrance
   function nearestRoadPoint(x, z) {
@@ -1240,24 +1646,24 @@ export async function createOsmWorld(scene) {
   });
 
   // Boundary Walls with Open Drive-In Gates (aligned directly with connecting roads)
-  worldGroup.add(buildCompoundWall(-5, 8, 46, 34, 'north', obstacles));      // Jamina School Compound (north gate at x=-5, z=-9)
-  worldGroup.add(buildCompoundWall(-32, -335, 38, 30, 'west', obstacles));    // Sikdar Bari Govt School Compound
-  worldGroup.add(buildCompoundWall(-16, 114, 34, 24, 'north', obstacles));    // Hasnaina Madrasa Compound
-  worldGroup.add(buildCompoundWall(-608, -58, 36, 26, 'south', obstacles));   // Atakathi Govt Primary School Compound
-  worldGroup.add(buildCompoundWall(770, 185, 52, 38, 'south', obstacles));    // Large Varpasha Union Porishod Compound
+  { const g = buildCompoundWall(-5, 8, 46, 34, 'north', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Jamina School Compound (north gate at x=-5, z=-
+  { const g = buildCompoundWall(-32, -335, 38, 30, 'west', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Sikdar Bari Govt School Compou
+  { const g = buildCompoundWall(-16, 114, 34, 24, 'north', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Hasnaina Madrasa Compou
+  { const g = buildCompoundWall(-608, -58, 36, 26, 'south', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Atakathi Govt Primary School Compou
+  { const g = buildCompoundWall(770, 185, 52, 38, 'south', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Large Varpasha Union Porishod Compou
   // Bakerganj Schools, Colleges & Hospital Compounds with Open Gates + Playgrounds!
-  worldGroup.add(buildCompoundWall(-320, -4070, 66, 52, 'south', obstacles)); // Bakerganj Govt. College Compound
-  worldGroup.add(buildPlayground(-320, -4055, 34, 22, 'কলেজ মাঠ'));
-  worldGroup.add(buildCompoundWall(326, -3818, 44, 34, 'west', obstacles));   // Bakerganj JSU Model High School (clear of road)
-  worldGroup.add(buildPlayground(326, -3808, 22, 16, 'স্কুল মাঠ'));
-  worldGroup.add(buildCompoundWall(615, -4028, 50, 36, 'north', obstacles)); // Bakerganj Govt Girls School (South of road)
-  worldGroup.add(buildPlayground(615, -4018, 24, 16, 'বালিকা বিদ্যালয় মাঠ'));
-  worldGroup.add(buildCompoundWall(480, -3985, 44, 34, 'north', obstacles)); // Bakerganj Islamia Fazil Madrasa (South of road)
-  worldGroup.add(buildCompoundWall(-205, -3735, 40, 30, 'west', obstacles)); // Fr CJ Young Tech School
-  worldGroup.add(buildCompoundWall(997, -3655, 56, 42, 'west', obstacles));  // Upazila Health Complex Compound
-  worldGroup.add(buildCompoundWall(168, -3965, 38, 28, 'east', obstacles));  // Bakerganj Police Station Compound
-  worldGroup.add(buildCompoundWall(403, -2125, 42, 30, 'south', obstacles)); // Ruhitarpar Primary School Compound (NW corner)
-  worldGroup.add(buildCompoundWall(405, -3280, 48, 36, 'south', obstacles)); // Ratna Amin Mohila College Compound
+  { const g = buildCompoundWall(-320, -4070, 66, 52, 'south', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Bakerganj Govt. College Compou
+  { const g = buildPlayground(-320, -4055, 34, 22, 'কলেজ মাঠ'); worldGroup.add(g); chunkGroups.push(g); }
+  { const g = buildCompoundWall(326, -3818, 44, 34, 'west', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Bakerganj JSU Model High School (clear of roa
+  { const g = buildPlayground(326, -3808, 22, 16, 'স্কুল মাঠ'); worldGroup.add(g); chunkGroups.push(g); }
+  { const g = buildCompoundWall(615, -4028, 50, 36, 'north', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Bakerganj Govt Girls School (South of roa
+  { const g = buildPlayground(615, -4018, 24, 16, 'বালিকা বিদ্যালয় মাঠ'); worldGroup.add(g); chunkGroups.push(g); }
+  { const g = buildCompoundWall(480, -3985, 44, 34, 'north', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Bakerganj Islamia Fazil Madrasa (South of roa
+  { const g = buildCompoundWall(-205, -3735, 40, 30, 'west', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Fr CJ Young Tech Scho
+  { const g = buildCompoundWall(997, -3655, 56, 42, 'west', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Upazila Health Complex Compou
+  { const g = buildCompoundWall(168, -3965, 38, 28, 'east', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Bakerganj Police Station Compou
+  { const g = buildCompoundWall(403, -2125, 42, 30, 'south', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Ruhitarpar Primary School Compound (NW corne
+  { const g = buildCompoundWall(405, -3280, 48, 36, 'south', obstacles); worldGroup.add(g); chunkGroups.push(g); } // Ratna Amin Mohila College Compou
 
   // Big River Signboard over Bighai River (Eastern Edge of Map)
   const riverSign = createSignboardSprite('River (বিঘাই নদী)', '#0369a1', '#bae6fd');
@@ -1343,7 +1749,7 @@ export async function createOsmWorld(scene) {
     { x: 1085, z: 285, floors: 1, wallColor: 0xe2e8f0, label: 'এমডি. খলিলুর রহমান' },
     { x: 188, z: -3815, floors: 2, wallColor: 0xfef3c7, label: 'এ. মান্নান রেসিডেন্স' },
   ];
-  houses.forEach((h) => worldGroup.add(buildSimpleHouse(h.x, h.z, h, obstacles)));
+  houses.forEach((h) => { const g = buildSimpleHouse(h.x, h.z, h, obstacles); worldGroup.add(g); chunkGroups.push(g); });
 
   // Combine real OSM building footprints + procedural roadside houses along all 5km village roads
   const allAutoHouses = [...osmBuildings];
@@ -1368,9 +1774,12 @@ export async function createOsmWorld(scene) {
     const nearHouse = houses.some((h) => Math.hypot(b.x - h.x, b.z - h.z) < 16);
     const nearRoad = distToSegments(b.x, b.z, roadSegments) < 9.5;
     const inPond = ponds.some((p) => Math.abs(b.x - p.x) < p.w * 0.8 && Math.abs(b.z - p.z) < p.d * 0.8);
+    const inRiver = distToSegments(b.x, b.z, riverSegments) < 52;
+    const onBridge = b.x > 380 && b.x < 560 && b.z > 3150 && b.z < 5450;
+    const inRiverPlane = b.x > 545 && b.z > 3800 && b.z < 5360;
     const inPlayground =
       Math.abs(b.x - playground.x) < playground.w * 0.7 && Math.abs(b.z - playground.z) < playground.d * 0.7;
-    return !nearLandmark && !nearHouse && !nearRoad && !inPond && !inPlayground;
+    return !nearLandmark && !nearHouse && !nearRoad && !inPond && !inPlayground && !inRiver && !onBridge && !inRiverPlane;
   });
   if (filteredOsmBuildings.length > 0) {
     const bWallGeo = new THREE.BoxGeometry(1, 3.8, 1);
@@ -1379,25 +1788,50 @@ export async function createOsmWorld(scene) {
     bRoofGeo.rotateY(Math.PI / 4);
     bRoofGeo.translate(0, 4.6, 0);
 
-    const bWallMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.82 });
-    const bRoofMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.68 });
-
-    const bWallInst = new THREE.InstancedMesh(bWallGeo, bWallMat, filteredOsmBuildings.length);
-    const bRoofInst = new THREE.InstancedMesh(bRoofGeo, bRoofMat, filteredOsmBuildings.length);
-    bWallInst.castShadow = true;
-    bWallInst.receiveShadow = true;
-
-    const bDummy = new THREE.Object3D();
+    const bRoofMat = new THREE.MeshStandardMaterial({
+      color: 0xa83232,
+      map: createTinRoofTexture(),
+      roughness: 0.62,
+      metalness: 0.25,
+    });
+    // Mix 1-storey (most rural houses, door facade, lower) and 2-storey (taller, two window rows)
+    const oneStorey = [];
+    const twoStorey = [];
     filteredOsmBuildings.forEach((b, idx) => {
-      bDummy.position.set(b.x, 0, b.z);
-      bDummy.rotation.set(0, (idx * 0.7) % Math.PI, 0);
-      bDummy.scale.set(b.w, 1, b.d);
-      bDummy.updateMatrix();
-      bWallInst.setMatrixAt(idx, bDummy.matrix);
-      bRoofInst.setMatrixAt(idx, bDummy.matrix);
+      const hash = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453) % 1;
+      (hash < 0.68 ? oneStorey : twoStorey).push({ ...b, idx });
       obstacles.push({ x: b.x, z: b.z, radius: Math.max(b.w, b.d) * 0.52 });
     });
-    worldGroup.add(bWallInst, bRoofInst);
+    window.__houseMix = { one: oneStorey.length, two: twoStorey.length };
+    const bDummy = new THREE.Object3D();
+    const roofDummy = new THREE.Object3D();
+    [[oneStorey, 1, 0.78], [twoStorey, 2, 1.55]].forEach(([list, floors, hScale]) => {
+      if (!list.length) return;
+      const wallMat = new THREE.MeshStandardMaterial({
+        color: 0xe8e2d4,
+        map: createFacadeTexture(floors),
+        roughness: 0.82,
+      });
+      const wallInst = new THREE.InstancedMesh(bWallGeo, wallMat, list.length);
+      const roofInst = new THREE.InstancedMesh(bRoofGeo, bRoofMat, list.length);
+      wallInst.castShadow = true;
+      wallInst.receiveShadow = true;
+      list.forEach((b, i) => {
+        const rot = (b.idx * 0.7) % Math.PI;
+        bDummy.position.set(b.x, 0, b.z);
+        bDummy.rotation.set(0, rot, 0);
+        bDummy.scale.set(b.w, hScale, b.d);
+        bDummy.updateMatrix();
+        wallInst.setMatrixAt(i, bDummy.matrix);
+        roofDummy.position.set(b.x, 3.8 * hScale - 4.6 + 0.15, b.z);
+        roofDummy.rotation.set(0, rot, 0);
+        roofDummy.scale.set(b.w, 1, b.d);
+        roofDummy.updateMatrix();
+        roofInst.setMatrixAt(i, roofDummy.matrix);
+      });
+      worldGroup.add(wallInst, roofInst);
+      chunkDetailMeshes.push(wallInst, roofInst);
+    });
   }
 
   // White & Yellow Flowers lining BOTH shoulders of Sikdar Bari Road (never on asphalt or in ponds!)
@@ -1562,7 +1996,7 @@ export async function createOsmWorld(scene) {
   }
   trunkInst.count = placedTrees;
   foliageInst.count = placedTrees;
-  worldGroup.add(trunkInst, foliageInst);
+  worldGroup.add(trunkInst, foliageInst); chunkDetailMeshes.push(trunkInst, foliageInst);
 
   const grassMat = new THREE.MeshStandardMaterial({ color: 0x4d8c3f });
   const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0 });
@@ -1648,8 +2082,758 @@ export async function createOsmWorld(scene) {
     spawnedWalkers++;
   }
 
-  function updateWorld(dt, elapsed) {
+  // ================= Visual upgrade pass (additions only) =================
+  // Spatial grid over road segments so clearance checks stay fast on mobile.
+  const roadGrid = new Map();
+  const GRID_CELL = 60;
+  roadSegments.forEach((s) => {
+    const minGx = Math.floor(Math.min(s.x1, s.x2) / GRID_CELL);
+    const maxGx = Math.floor(Math.max(s.x1, s.x2) / GRID_CELL);
+    const minGz = Math.floor(Math.min(s.z1, s.z2) / GRID_CELL);
+    const maxGz = Math.floor(Math.max(s.z1, s.z2) / GRID_CELL);
+    for (let gx = minGx; gx <= maxGx; gx++) {
+      for (let gz = minGz; gz <= maxGz; gz++) {
+        const key = `${gx},${gz}`;
+        if (!roadGrid.has(key)) roadGrid.set(key, []);
+        roadGrid.get(key).push(s);
+      }
+    }
+  });
+  function roadClearance(x, z) {
+    const gx = Math.floor(x / GRID_CELL);
+    const gz = Math.floor(z / GRID_CELL);
+    let minD = Infinity;
+    for (let ix = gx - 1; ix <= gx + 1; ix++) {
+      for (let iz = gz - 1; iz <= gz + 1; iz++) {
+        const cell = roadGrid.get(`${ix},${iz}`);
+        if (!cell) continue;
+        const d = distToSegments(x, z, cell);
+        if (d < minD) minD = d;
+      }
+    }
+    return minD;
+  }
+  const vRand = seededRand(20261229);
+  function spotFree(x, z, roadDist, landmarkDist = 20) {
+    if (roadClearance(x, z) < roadDist) return false;
+    if (landmarks.some((lm) => Math.hypot(x - lm.x, z - lm.z) < landmarkDist)) return false;
+    if (houses.some((h) => Math.hypot(x - h.x, z - h.z) < 11)) return false;
+    if (ponds.some((p) => Math.abs(x - p.x) < p.w * 0.75 && Math.abs(z - p.z) < p.d * 0.75)) return false;
+    if (Math.abs(x - playground.x) < playground.w * 0.7 && Math.abs(z - playground.z) < playground.d * 0.7)
+      return false;
+    if (distToSegments(x, z, riverSegments) < 46) return false;
+    return true;
+  }
+  // Sample a point beside a random road segment (village corridors, not empty farmland)
+  function roadsidePoint(minOff, maxOff) {
+    for (let tries = 0; tries < 12; tries++) {
+      const s = roadSegments[Math.floor(vRand() * roadSegments.length)];
+      const len = Math.hypot(s.x2 - s.x1, s.z2 - s.z1);
+      if (len < 6) continue;
+      const t = vRand();
+      const dx = (s.x2 - s.x1) / len;
+      const dz = (s.z2 - s.z1) / len;
+      const side = vRand() < 0.5 ? 1 : -1;
+      const off = minOff + vRand() * (maxOff - minOff);
+      const x = s.x1 + dx * len * t + -dz * side * off;
+      const z = s.z1 + dz * len * t + dx * side * off;
+      if (Math.abs(x) > 2400 || z > 700 || z < -4600) continue;
+      return { x, z };
+    }
+    return null;
+  }
+
+  // --- Extra broadleaf trees: second canopy layer + colour variation ---
+  const EXTRA_TREES = 650;
+  const extraTrunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, EXTRA_TREES);
+  const extraCanopyInst = new THREE.InstancedMesh(foliageGeo, foliageMat, EXTRA_TREES);
+  const canopy2Geo = new THREE.DodecahedronGeometry(1.65, 1);
+  canopy2Geo.translate(0.9, 6.6, 0.4);
+  const extraCanopy2Inst = new THREE.InstancedMesh(canopy2Geo, foliageMat, EXTRA_TREES);
+  extraTrunkInst.castShadow = true;
+  extraCanopyInst.castShadow = true;
+  extraCanopy2Inst.castShadow = true;
+  let extraPlaced = 0;
+  for (let i = 0; i < 9000 && extraPlaced < EXTRA_TREES; i++) {
+    const p = i % 3 === 0 ? roadsidePoint(13, 60) : { x: vRand() * 3600 - 1400, z: vRand() * 5000 - 4500 };
+    if (!p || !spotFree(p.x, p.z, 11)) continue;
+    const scale = 0.8 + vRand() * 0.85;
+    dummy.position.set(p.x, 0, p.z);
+    dummy.rotation.set(0, vRand() * Math.PI * 2, 0);
+    dummy.scale.set(scale, scale * (0.9 + vRand() * 0.35), scale);
+    dummy.updateMatrix();
+    extraTrunkInst.setMatrixAt(extraPlaced, dummy.matrix);
+    extraCanopyInst.setMatrixAt(extraPlaced, dummy.matrix);
+    extraCanopy2Inst.setMatrixAt(extraPlaced, dummy.matrix);
+    const tint = new THREE.Color().setHSL(0.29 + vRand() * 0.06, 0.45, 0.72 + vRand() * 0.28);
+    extraCanopyInst.setColorAt(extraPlaced, tint);
+    extraCanopy2Inst.setColorAt(extraPlaced, tint);
+    obstacles.push({ x: p.x, z: p.z, radius: 0.8 * scale });
+    extraPlaced++;
+  }
+  extraTrunkInst.count = extraPlaced;
+  extraCanopyInst.count = extraPlaced;
+  extraCanopy2Inst.count = extraPlaced;
+  if (extraCanopyInst.instanceColor) extraCanopyInst.instanceColor.needsUpdate = true;
+  if (extraCanopy2Inst.instanceColor) extraCanopy2Inst.instanceColor.needsUpdate = true;
+  worldGroup.add(extraTrunkInst, extraCanopyInst, extraCanopy2Inst); chunkDetailMeshes.push(extraTrunkInst, extraCanopyInst, extraCanopy2Inst);
+
+  // --- Palm / coconut trees (very Bakerganj) ---
+  const PALMS = 420;
+  const palmTrunkGeo = new THREE.CylinderGeometry(0.16, 0.3, 7.5, 6);
+  palmTrunkGeo.translate(0, 3.75, 0);
+  const palmTrunkInst = new THREE.InstancedMesh(palmTrunkGeo, trunkMat, PALMS);
+  // Fronds: 7 flattened, drooping cones merged into one geometry
+  const frondParts = [];
+  for (let f = 0; f < 7; f++) {
+    const cone = new THREE.ConeGeometry(0.55, 4.4, 4);
+    cone.scale(1, 1, 0.16);
+    cone.translate(0, 2.2, 0);
+    cone.rotateX(1.95);
+    cone.rotateY((f / 7) * Math.PI * 2);
+    cone.translate(0, 7.5, 0);
+    frondParts.push(cone);
+  }
+  const frondGeo = mergeGeometriesSimple(frondParts);
+  const palmFrondInst = new THREE.InstancedMesh(frondGeo, foliageMat, PALMS);
+  palmTrunkInst.castShadow = true;
+  palmFrondInst.castShadow = true;
+  let palmsPlaced = 0;
+  for (let i = 0; i < 7000 && palmsPlaced < PALMS; i++) {
+    const p = roadsidePoint(12, 55);
+    if (!p || !spotFree(p.x, p.z, 10.5)) continue;
+    const scale = 0.8 + vRand() * 0.55;
+    dummy.position.set(p.x, 0, p.z);
+    dummy.rotation.set((vRand() - 0.5) * 0.14, vRand() * Math.PI * 2, (vRand() - 0.5) * 0.14);
+    dummy.scale.set(scale, scale, scale);
+    dummy.updateMatrix();
+    palmTrunkInst.setMatrixAt(palmsPlaced, dummy.matrix);
+    palmFrondInst.setMatrixAt(palmsPlaced, dummy.matrix);
+    const tint = new THREE.Color().setHSL(0.31 + vRand() * 0.05, 0.5, 0.78 + vRand() * 0.22);
+    palmFrondInst.setColorAt(palmsPlaced, tint);
+    obstacles.push({ x: p.x, z: p.z, radius: 0.55 * scale });
+    palmsPlaced++;
+  }
+  palmTrunkInst.count = palmsPlaced;
+  palmFrondInst.count = palmsPlaced;
+  if (palmFrondInst.instanceColor) palmFrondInst.instanceColor.needsUpdate = true;
+  worldGroup.add(palmTrunkInst, palmFrondInst); chunkDetailMeshes.push(palmTrunkInst, palmFrondInst);
+
+  // --- Grass tufts along roadsides + around spawn/school (uses existing grassMat) ---
+  grassMat.vertexColors = true;
+  grassMat.side = THREE.DoubleSide;
+  // Thin blades shade very dark; a soft emissive keeps them readable in daylight
+  grassMat.emissive = new THREE.Color(0x33551f);
+  grassMat.emissiveIntensity = 0.85;
+  grassMat.roughness = 0.95;
+  grassMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = windUniforms.uTime;
+    shader.uniforms.uWindStrength = windUniforms.uWindStrength;
+    shader.vertexShader = `uniform float uTime;\nuniform float uWindStrength;\n` + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `
+      #include <begin_vertex>
+      float gPhase = 0.0;
+      #ifdef USE_INSTANCING
+        gPhase = instanceMatrix[3][0] * 0.31 + instanceMatrix[3][2] * 0.27;
+      #endif
+      transformed.x += sin(uTime * 2.6 + gPhase) * uWindStrength * 0.09 * clamp(position.y, 0.0, 1.0);
+      `
+    );
+  };
+  const GRASS = 6500;
+  const grassInst = new THREE.InstancedMesh(createGrassTuftGeometry(), grassMat, GRASS);
+  let grassPlaced = 0;
+  for (let i = 0; i < 26000 && grassPlaced < GRASS; i++) {
+    let p;
+    if (i % 5 === 0) {
+      // Dense clusters near spawn + Jamina School so the start area looks lush
+      const c = i % 10 === 0 ? spawnPoint : { x: -5, z: 10 };
+      p = { x: c.x + (vRand() - 0.5) * 190, z: c.z + (vRand() - 0.5) * 190 };
+    } else {
+      p = roadsidePoint(8.6, 26);
+    }
+    if (!p || roadClearance(p.x, p.z) < 8.4) continue;
+    if (p.x > 390 && p.x < 540 && p.z > 3180 && p.z < 5380) continue; // Payra bridge deck
+    if (ponds.some((pd) => Math.abs(p.x - pd.x) < pd.w * 0.6 && Math.abs(p.z - pd.z) < pd.d * 0.6)) continue;
+    const scale = 0.55 + vRand() * 1.05;
+    dummy.position.set(p.x, 0, p.z);
+    dummy.rotation.set(0, vRand() * Math.PI, 0);
+    dummy.scale.set(scale, scale * (0.8 + vRand() * 0.7), scale);
+    dummy.updateMatrix();
+    grassInst.setMatrixAt(grassPlaced, dummy.matrix);
+    grassPlaced++;
+  }
+  grassInst.count = grassPlaced;
+  grassInst.userData.viewDist = 430;
+  worldGroup.add(grassInst); chunkDetailMeshes.push(grassInst);
+
+  // --- Bushes / hedges ---
+  const BUSHES = 750;
+  const bushGeo = new THREE.DodecahedronGeometry(0.95, 1);
+  bushGeo.scale(1.25, 0.72, 1.25);
+  bushGeo.translate(0, 0.55, 0);
+  const bushInst = new THREE.InstancedMesh(bushGeo, foliageMat, BUSHES);
+  bushInst.castShadow = true;
+  let bushesPlaced = 0;
+  for (let i = 0; i < 9000 && bushesPlaced < BUSHES; i++) {
+    const p = roadsidePoint(9.5, 34);
+    if (!p || !spotFree(p.x, p.z, 9, 15)) continue;
+    const scale = 0.7 + vRand() * 1.5;
+    dummy.position.set(p.x, 0, p.z);
+    dummy.rotation.set(0, vRand() * Math.PI * 2, 0);
+    dummy.scale.set(scale, scale, scale);
+    dummy.updateMatrix();
+    bushInst.setMatrixAt(bushesPlaced, dummy.matrix);
+    bushInst.setColorAt(
+      bushesPlaced,
+      new THREE.Color().setHSL(0.3 + vRand() * 0.05, 0.5, 0.66 + vRand() * 0.3)
+    );
+    bushesPlaced++;
+  }
+  bushInst.count = bushesPlaced;
+  if (bushInst.instanceColor) bushInst.instanceColor.needsUpdate = true;
+  bushInst.userData.viewDist = 560;
+  worldGroup.add(bushInst); chunkDetailMeshes.push(bushInst);
+
+  // --- Rice-field / crop patches (flat, under road ribbons so they never cover asphalt) ---
+  const fieldColors = [0x57a047, 0x6db356, 0x86c15e, 0x4c9440, 0xa8c256, 0x7fb069];
+  const FIELDS = 150;
+  const fieldGeo = new THREE.PlaneGeometry(1, 1);
+  fieldGeo.rotateX(-Math.PI / 2);
+  const fieldMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96 });
+  const fieldInst = new THREE.InstancedMesh(fieldGeo, fieldMat, FIELDS);
+  fieldInst.receiveShadow = true;
+  let fieldsPlaced = 0;
+  for (let i = 0; i < 4000 && fieldsPlaced < FIELDS; i++) {
+    const p = roadsidePoint(48, 190);
+    if (!p || roadClearance(p.x, p.z) < 42) continue;
+    if (landmarks.some((lm) => Math.hypot(p.x - lm.x, p.z - lm.z) < 55)) continue;
+    if (distToSegments(p.x, p.z, riverSegments) < 70) continue;
+    dummy.position.set(p.x, 0.02, p.z);
+    dummy.rotation.set(0, (Math.floor(vRand() * 4) * Math.PI) / 2 + (vRand() - 0.5) * 0.2, 0);
+    dummy.scale.set(34 + vRand() * 46, 1, 26 + vRand() * 40);
+    dummy.updateMatrix();
+    fieldInst.setMatrixAt(fieldsPlaced, dummy.matrix);
+    fieldInst.setColorAt(fieldsPlaced, new THREE.Color(fieldColors[fieldsPlaced % fieldColors.length]));
+    fieldsPlaced++;
+  }
+  fieldInst.count = fieldsPlaced;
+  if (fieldInst.instanceColor) fieldInst.instanceColor.needsUpdate = true;
+  fieldInst.userData.viewDist = 1150;
+  fieldInst.userData.isField = true;
+  worldGroup.add(fieldInst); chunkDetailMeshes.push(fieldInst);
+
+  // --- Street lights along the highway (bulbMat already glows at night via environment) ---
+  const lampSpots = [];
+  trunkPaths.forEach((pts) => {
+    let acc = 0;
+    let side = 1;
+    for (let i = 1; i < pts.length && lampSpots.length < 240; i++) {
+      const segLen = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+      acc += segLen;
+      if (acc < 55) continue;
+      acc = 0;
+      side *= -1;
+      const dx = (pts[i].x - pts[i - 1].x) / (segLen || 1);
+      const dz = (pts[i].z - pts[i - 1].z) / (segLen || 1);
+      const x = pts[i].x + -dz * side * 9.6;
+      const z = pts[i].z + dx * side * 9.6;
+      if (roadClearance(x, z) < 8.6) continue;
+      lampSpots.push({ x, z, rotY: Math.atan2(-dx * side, -dz * side) });
+    }
+  });
+  if (lampSpots.length > 0) {
+    const poleGeo = new THREE.CylinderGeometry(0.09, 0.13, 6.4, 6);
+    poleGeo.translate(0, 3.2, 0);
+    const armGeo = new THREE.BoxGeometry(0.12, 0.12, 2.2);
+    armGeo.translate(0, 6.35, 1.0);
+    const bulbGeo = new THREE.SphereGeometry(0.24, 10, 8);
+    bulbGeo.translate(0, 6.22, 2.0);
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.4 });
+    const poleInst = new THREE.InstancedMesh(poleGeo, steelMat, lampSpots.length);
+    const armInst = new THREE.InstancedMesh(armGeo, steelMat, lampSpots.length);
+    const bulbInst = new THREE.InstancedMesh(bulbGeo, bulbMat, lampSpots.length);
+    poleInst.castShadow = true;
+    lampSpots.forEach((l, idx) => {
+      dummy.position.set(l.x, 0, l.z);
+      dummy.rotation.set(0, l.rotY, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      poleInst.setMatrixAt(idx, dummy.matrix);
+      armInst.setMatrixAt(idx, dummy.matrix);
+      bulbInst.setMatrixAt(idx, dummy.matrix);
+      obstacles.push({ x: l.x, z: l.z, radius: 0.4 });
+    });
+    poleInst.userData.viewDist = 720; armInst.userData.viewDist = 720; bulbInst.userData.viewDist = 720;
+    worldGroup.add(poleInst, armInst, bulbInst); chunkDetailMeshes.push(poleInst, armInst, bulbInst);
+  }
+
+
+  // ================= Payra (Lebukhali) Bridge + Lebukhali Nagar =================
+  // Bridge carriageways in OSM: x~448..471, z 3219..5256 (north approach -> south toll).
+  // Car stays on the flat road ribbon; structure is visual around/above it.
+  {
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xd6d3cd, roughness: 0.85 });
+    const concreteDark = new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.9 });
+    const cableMat = new THREE.LineBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.95 });
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55 });
+    const BX = 460; // bridge centreline x
+    const BZ0 = 3260, BZ1 = 5260;
+
+    // Wide river water under the span (under road ribbons, east of cantonment)
+    const riverPlane = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1500), waterMat);
+    riverPlane.rotation.x = -Math.PI / 2;
+    riverPlane.position.set(1250, 0.045, 4580); // east of bridge deck only
+    riverPlane.receiveShadow = true;
+    worldGroup.add(riverPlane);
+
+    // Continuous concrete deck slab under both carriageway ribbons
+    const deckSlab = new THREE.Mesh(new THREE.BoxGeometry(64, 0.18, BZ1 - BZ0), concreteDark);
+    deckSlab.position.set(BX, 0.02, (BZ0 + BZ1) / 2);
+    deckSlab.receiveShadow = true;
+    worldGroup.add(deckSlab);
+
+    // Deck edge girders + piers, in 400m chunk groups
+    for (let zc = BZ0 + 200; zc < BZ1; zc += 400) {
+      const g = new THREE.Group();
+      g.position.set(BX, 0, zc);
+      g.userData.viewDist = 1600;
+      [-31, 31].forEach((dx) => {
+        const girder = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.6, 402), concreteDark);
+        girder.position.set(dx, -0.9, 0);
+        g.add(girder);
+      });
+      // pier pair every chunk
+      [-24, 24].forEach((dx) => {
+        const pier = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.2, 9, 10), concreteMat);
+        pier.position.set(dx, -4.2, 0);
+        g.add(pier);
+      });
+      const pierBeam = new THREE.Mesh(new THREE.BoxGeometry(58, 2.4, 4), concreteMat);
+      pierBeam.position.set(0, -1.6, 0);
+      g.add(pierBeam);
+      worldGroup.add(g); chunkGroups.push(g);
+    }
+
+    // Yellow/white guard barriers both edges + median (instanced, chunked)
+    const barrierGeo = new THREE.BoxGeometry(0.7, 1.05, 11.6);
+    barrierGeo.translate(0, 0.55, 0);
+    const barrierSpots = [];
+    for (let z = BZ0; z < BZ1; z += 12) {
+      barrierSpots.push({ x: BX - 30, z }, { x: BX + 30, z });
+    }
+    const barrierInst = new THREE.InstancedMesh(barrierGeo, whiteMat, barrierSpots.length);
+    barrierSpots.forEach((s, i) => {
+      dummy.position.set(s.x, 0.1, s.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      barrierInst.setMatrixAt(i, dummy.matrix);
+      barrierInst.setColorAt(i, new THREE.Color(i % 2 ? 0xfacc15 : 0xf8fafc));
+    });
+    if (barrierInst.instanceColor) barrierInst.instanceColor.needsUpdate = true;
+    barrierInst.userData.viewDist = 1100;
+    worldGroup.add(barrierInst); chunkDetailMeshes.push(barrierInst);
+
+    // Bridge streetlights (tall twin-arm, bulbMat glows at night)
+    const bLampSpots = [];
+    for (let z = BZ0 + 40; z < BZ1; z += 80) bLampSpots.push(z);
+    const bPoleGeo = new THREE.CylinderGeometry(0.14, 0.2, 11, 6); bPoleGeo.translate(0, 5.5, 0);
+    const bArmGeo = new THREE.BoxGeometry(7.5, 0.16, 0.16); bArmGeo.translate(0, 10.9, 0);
+    const bBulbGeo = new THREE.SphereGeometry(0.34, 10, 8); bBulbGeo.translate(0, 10.7, 0);
+    const steelMat2 = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.65, roughness: 0.4 });
+    const bPoleInst = new THREE.InstancedMesh(bPoleGeo, steelMat2, bLampSpots.length * 2);
+    const bArmInst = new THREE.InstancedMesh(bArmGeo, steelMat2, bLampSpots.length * 2);
+    const bBulbInst = new THREE.InstancedMesh(bBulbGeo, bulbMat, bLampSpots.length * 4);
+    let bi = 0, bb = 0;
+    bLampSpots.forEach((z) => {
+      [-28, 28].forEach((dx) => {
+        dummy.position.set(BX + dx, 0, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        bPoleInst.setMatrixAt(bi, dummy.matrix); bArmInst.setMatrixAt(bi, dummy.matrix); bi++;
+        [-3.4, 3.4].forEach((ax) => {
+          dummy.position.set(BX + dx + ax, 0, z); dummy.updateMatrix();
+          bBulbInst.setMatrixAt(bb++, dummy.matrix);
+        });
+      });
+    });
+    [bPoleInst, bArmInst, bBulbInst].forEach((m) => { m.userData.viewDist = 1200; worldGroup.add(m); chunkDetailMeshes.push(m); });
+
+    // Two cable-stayed pylons with white stay cables
+    [4250, 4820].forEach((pz) => {
+      const g = new THREE.Group();
+      g.position.set(BX, 0, pz);
+      g.userData.viewDist = 2600;
+      const cablePts = [];
+      [-34, 34].forEach((dx) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(4.2, 88, 5.5), concreteMat);
+        leg.position.set(dx, 44, 0);
+        leg.castShadow = true;
+        g.add(leg);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(3.4, 7, 4), redMat);
+        cap.position.set(dx, 91.5, 0);
+        cap.rotation.y = Math.PI / 4;
+        g.add(cap);
+        obstacles.push({ x: BX + dx, z: pz, radius: 3.4 });
+        // stay cables: fan from upper leg to deck edges both directions
+        for (let k = 0; k < 9; k++) {
+          const topY = 52 + k * 4.2;
+          const reach = 55 + k * 42;
+          [-1, 1].forEach((dir) => {
+            cablePts.push(new THREE.Vector3(dx, topY, 0));
+            cablePts.push(new THREE.Vector3(dx * 0.88, 1.2, dir * reach));
+          });
+        }
+      });
+      // cross beams between legs (above traffic)
+      [26, 58].forEach((y) => {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(72, 3.2, 4.4), concreteMat);
+        beam.position.set(0, y, 0);
+        beam.castShadow = true;
+        g.add(beam);
+      });
+      const cables = new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints(cablePts), cableMat
+      );
+      g.add(cables);
+      worldGroup.add(g); chunkGroups.push(g);
+    });
+
+    // Entrance gateway with red-domed towers (north end) + sign
+    {
+      const g = new THREE.Group();
+      g.position.set(478, 0, 3360);
+      g.userData.viewDist = 1800;
+      [-47, 47].forEach((dx) => {
+        const tower = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 5.4, 26, 12), concreteMat);
+        tower.position.set(dx, 13, 0); tower.castShadow = true; g.add(tower);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(5.2, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), redMat);
+        dome.position.set(dx, 26, 0); g.add(dome);
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.7, 5, 8), yellowMat);
+        spire.position.set(dx, 32.5, 0); g.add(spire);
+        obstacles.push({ x: 478 + dx, z: 3360, radius: 5.6 });
+      });
+      const arch = new THREE.Mesh(new THREE.BoxGeometry(100, 4.5, 3.6), concreteMat);
+      arch.position.set(0, 24, 0); arch.castShadow = true; g.add(arch);
+      const sign = createSignboardSprite('পায়রা সেতু • লেবুখালী', '#14532d', '#facc15');
+      sign.scale.set(30, 6.6, 1);
+      sign.position.set(0, 30.5, 0);
+      g.add(sign);
+      worldGroup.add(g); chunkGroups.push(g);
+    }
+
+    // Toll plaza at south end: canopy + booths between carriageways
+    {
+      const g = new THREE.Group();
+      g.position.set(BX, 0, 5320);
+      g.userData.viewDist = 1500;
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(74, 1.4, 16), redMat);
+      canopy.position.set(0, 9.5, 0); canopy.castShadow = true; g.add(canopy);
+      [-34, -17, 0, 17, 34].forEach((dx) => {
+        const booth = new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.6, 7), whiteMat);
+        booth.position.set(dx, 2.3, 0); booth.castShadow = true; g.add(booth);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.5, 8), yellowMat);
+        roof.position.set(dx, 4.85, 0); g.add(roof);
+        if (Math.abs(dx) > 20) obstacles.push({ x: BX + dx, z: 5320, radius: 2.6 });
+      });
+      const sign = createSignboardSprite('টোল প্লাজা', '#7f1d1d', '#facc15');
+      sign.scale.set(20, 4.4, 1);
+      sign.position.set(0, 13.5, 0);
+      g.add(sign);
+      worldGroup.add(g); chunkGroups.push(g);
+    }
+    console.info('[bridge] Payra bridge structure added');
+  }
+
+  // --- Lebukhali Nagar: interior buildings, lawns, gate, hospital ---
+  {
+    const cantGroup = new THREE.Group();
+    cantGroup.position.set(-260, 0, 3650);
+    cantGroup.userData.viewDist = 1700;
+    const facade2 = new THREE.MeshStandardMaterial({ map: createFacadeTexture(2), roughness: 0.75 });
+    const facade1 = new THREE.MeshStandardMaterial({ map: createFacadeTexture(1), roughness: 0.75 });
+    const roofMats = [0x9f1239, 0x065f46, 0x334155, 0x92400e].map(
+      (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 })
+    );
+    const wallTints = [0xffffff, 0xfef3c7, 0xdbeafe, 0xdcfce7, 0xfce7f3];
+    const lawnMat = new THREE.MeshStandardMaterial({ color: 0x4c9a45, roughness: 0.95 });
+    const cRand = seededRand(777001);
+    let cantBuildings = 0;
+
+    // Extra internal grid roads in the emptier north-west cantonment blocks
+    const cantRoads = [
+      [{ x: -640, z: 3320 }, { x: -640, z: 3980 }],
+      [{ x: -500, z: 3300 }, { x: -500, z: 3900 }],
+      [{ x: -640, z: 3450 }, { x: -180, z: 3450 }],
+      [{ x: -640, z: 3780 }, { x: -60, z: 3780 }],
+      [{ x: -360, z: 3300 }, { x: -360, z: 3620 }],
+    ];
+    cantRoads.forEach((pts) => {
+      const mesh = createRoadRibbon(pts, 6.4, 0.108, localRoadMat, 0.12);
+      if (mesh) worldGroup.add(mesh);
+      for (let i = 0; i < pts.length - 1; i++) {
+        roadSegments.push({ x1: pts[i].x, z1: pts[i].z, x2: pts[i + 1].x, z2: pts[i + 1].z });
+      }
+      minimapRoads.push({ pts, isTrunk: false });
+    });
+
+    // Rows of nice buildings, kept clear of every road + hospital footprint
+    for (let gx = -620; gx <= 60; gx += 56) {
+      for (let gz = 3340; gz <= 4020; gz += 62) {
+        const x = gx + (cRand() - 0.5) * 18;
+        const z = gz + (cRand() - 0.5) * 18;
+        if (roadClearance(x, z) < 24) continue;
+        if (x > -340 && x < -170 && z > 3900 && z < 4070) continue; // hospital
+        if (cRand() < 0.22) continue; // leave lawns/gaps
+        const floors = cRand() < 0.45 ? 3 : 2;
+        const w = 20 + cRand() * 12;
+        const d = 13 + cRand() * 6;
+        const h = floors * 3.4;
+        const mat = (floors >= 3 ? facade2 : facade1).clone();
+        mat.color = new THREE.Color(wallTints[Math.floor(cRand() * wallTints.length)]);
+        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        b.position.set(x + 260, h / 2, z - 3650);
+        b.rotation.y = (Math.floor(cRand() * 4) * Math.PI) / 2;
+        b.castShadow = true; b.receiveShadow = true;
+        cantGroup.add(b);
+        const roof = new THREE.Mesh(
+          new THREE.BoxGeometry(w + 1.4, 0.7, d + 1.4),
+          roofMats[Math.floor(cRand() * roofMats.length)]
+        );
+        roof.position.set(x + 260, h + 0.35, z - 3650);
+        roof.rotation.y = b.rotation.y;
+        cantGroup.add(roof);
+        const lawn = new THREE.Mesh(new THREE.PlaneGeometry(w + 16, d + 16), lawnMat);
+        lawn.rotation.x = -Math.PI / 2;
+        lawn.position.set(x + 260, 0.05, z - 3650);
+        lawn.receiveShadow = true;
+        cantGroup.add(lawn);
+        obstacles.push({ x, z, radius: Math.max(w, d) * 0.55 });
+        cantBuildings++;
+      }
+    }
+
+    // Parade ground / lawn + trees inside cantonment
+    const parade = buildPlayground(-450, 3650, 90, 60, 'লেবুখালী নগর মাঠ');
+    worldGroup.add(parade); chunkGroups.push(parade);
+    const cTreeTrunk = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.22, 0.42, 3.6, 6).translate(0, 1.8, 0), trunkMat, 260
+    );
+    const cTreeTop = new THREE.InstancedMesh(foliageGeo, foliageMat, 260);
+    let cTrees = 0;
+    for (let i = 0; i < 3000 && cTrees < 260; i++) {
+      const x = -680 + cRand() * 820;
+      const z = 3260 + cRand() * 880;
+      if (roadClearance(x, z) < 10) continue;
+      const s = 0.9 + cRand() * 0.7;
+      dummy.position.set(x, 0, z);
+      dummy.rotation.set(0, cRand() * 6.28, 0);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      cTreeTrunk.setMatrixAt(cTrees, dummy.matrix);
+      cTreeTop.setMatrixAt(cTrees, dummy.matrix);
+      obstacles.push({ x, z, radius: 0.85 * s });
+      cTrees++;
+    }
+    cTreeTrunk.count = cTrees; cTreeTop.count = cTrees;
+    cTreeTrunk.castShadow = true; cTreeTop.castShadow = true;
+    cTreeTrunk.userData.viewDist = 1000; cTreeTop.userData.viewDist = 1000;
+    worldGroup.add(cTreeTrunk, cTreeTop); chunkDetailMeshes.push(cTreeTrunk, cTreeTop);
+
+    // Boundary wall (west/north/south) + main gate on Cantonment Road side
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.85 });
+    const wallSeg = (x1, z1, x2, z2) => {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(len, 2.6, 0.6), wallMat);
+      m.position.set((x1 + x2) / 2 + 260, 1.3, (z1 + z2) / 2 - 3650);
+      m.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+      m.castShadow = true;
+      cantGroup.add(m);
+    };
+    wallSeg(-690, 3240, -690, 4140);
+    wallSeg(-690, 3240, 90, 3240);
+    wallSeg(-690, 4140, 90, 4140);
+    // East wall with a gate gap (z 3868..3932) where the entrance road passes
+    wallSeg(90, 3240, 90, 3868);
+    wallSeg(90, 3932, 90, 4140);
+    // Boundary wall is a real obstacle: dense collision circles (gate gap excluded)
+    const wallCollision = (x1, z1, x2, z2) => {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const steps = Math.max(1, Math.floor(len / 3.0));
+      for (let i = 0; i <= steps; i++) {
+        obstacles.push({ x: x1 + (x2 - x1) * (i / steps), z: z1 + (z2 - z1) * (i / steps), radius: 1.6 });
+      }
+    };
+    wallCollision(-690, 3240, -690, 4140);
+    wallCollision(-690, 3240, 90, 3240);
+    wallCollision(-690, 4140, 90, 4140);
+    wallCollision(90, 3240, 90, 3868);
+    wallCollision(90, 3932, 90, 4140);
+    // Entrance road: Cantonment Road roundabout -> gate -> internal grid (z3780 road)
+    const entrancePts = [
+      { x: 150, z: 3922 }, { x: 90, z: 3900 }, { x: -60, z: 3900 }, { x: -60, z: 3780 },
+    ];
+    const entranceMesh = createRoadRibbon(entrancePts, 7, 0.112, localRoadMat, 0.12);
+    if (entranceMesh) worldGroup.add(entranceMesh);
+    for (let i = 0; i < entrancePts.length - 1; i++) {
+      roadSegments.push({ x1: entrancePts[i].x, z1: entrancePts[i].z, x2: entrancePts[i + 1].x, z2: entrancePts[i + 1].z });
+    }
+    minimapRoads.push({ pts: entrancePts, isTrunk: false });
+    // Gate pillars + sign where Cantonment Road meets the roundabout (140,3929)
+    const gate = new THREE.Group();
+    gate.position.set(90 + 260, 0, 3900 - 3650);
+    [-11, 11].forEach((dz) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(1.6, 8, 1.6),
+        new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 }));
+      p.position.set(0, 4, dz); p.castShadow = true; gate.add(p);
+      obstacles.push({ x: 90, z: 3900 + dz, radius: 1.1 });
+    });
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 24),
+      new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 }));
+    beam.position.set(0, 8.2, 0); gate.add(beam);
+    const gSign = createSignboardSprite('লেবুখালী নগর', '#14532d', '#facc15');
+    gSign.scale.set(24, 5.3, 1);
+    gSign.position.set(0, 11.5, 0);
+    gate.add(gSign);
+    cantGroup.add(gate);
+
+    // hospital Barishal landmark building (OSM footprint centre ~-257,3985)
+    const cmh = buildLandmarkStructure(
+      { type: 'hospital', label: 'লেবুখালী নগর হাসপাতাল', x: -257, z: 3985, w: 64, d: 40 }, obstacles
+    );
+    worldGroup.add(cmh); chunkGroups.push(cmh);
+
+    worldGroup.add(cantGroup); chunkGroups.push(cantGroup);
+    console.info(`[lebukhali-nagar] buildings=${cantBuildings} trees=${cTrees}`);
+  }
+
+
+  // --- Clouds (instanced puffs, slow drift in updateWorld) ---
+  const CLOUD_PUFFS = 150;
+  const cloudGeo = new THREE.SphereGeometry(1, 10, 8);
+  const cloudMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 1,
+    transparent: true,
+    opacity: 0.82,
+    flatShading: true,
+  });
+  const cloudInst = new THREE.InstancedMesh(cloudGeo, cloudMat, CLOUD_PUFFS);
+  const cloudBase = [];
+  for (let i = 0; i < CLOUD_PUFFS; i++) {
+    const cluster = Math.floor(i / 5);
+    const cx = ((cluster * 733) % 3400) - 1500;
+    const cz = ((cluster * 1171) % 5200) - 4600;
+    cloudBase.push({
+      x: cx + (vRand() - 0.5) * 46,
+      y: 125 + vRand() * 55,
+      z: cz + (vRand() - 0.5) * 30,
+      s: 13 + vRand() * 20,
+    });
+  }
+  worldGroup.add(cloudInst);
+  function layoutClouds(elapsed) {
+    cloudBase.forEach((c, idx) => {
+      const drift = ((elapsed * 1.6 + c.x + 1700) % 3400) - 1700;
+      dummy.position.set(drift, c.y, c.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(c.s * 1.7, c.s * 0.42, c.s);
+      dummy.updateMatrix();
+      cloudInst.setMatrixAt(idx, dummy.matrix);
+    });
+    cloudInst.instanceMatrix.needsUpdate = true;
+  }
+  layoutClouds(0);
+  console.info(
+    `[visual] extraTrees=${extraPlaced} palms=${palmsPlaced} grass=${grassPlaced} bushes=${bushesPlaced} fields=${fieldsPlaced} lamps=${lampSpots.length}`
+  );
+
+
+  // ================= Chunk / radius loading =================
+  // Split map-wide InstancedMeshes into spatial chunks; only chunks near the
+  // car render. Distant ground/roads/water stay as raw field + sky/fog colours
+  // (season/time driven), detail pops in under fog as the car approaches.
+  const CHUNK_CELL = 600;
+  const chunkEntries = []; // {obj, cx, cz, viewDist}
+  const fieldChunks = [];
+  const _m4 = new THREE.Matrix4();
+  const _col = new THREE.Color();
+  chunkDetailMeshes.forEach((inst) => {
+    const viewDist = inst.userData.viewDist || 900;
+    const buckets = new Map();
+    for (let i = 0; i < inst.count; i++) {
+      inst.getMatrixAt(i, _m4);
+      const x = _m4.elements[12];
+      const z = _m4.elements[14];
+      const key = `${Math.floor(x / CHUNK_CELL)},${Math.floor(z / CHUNK_CELL)}`;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(i);
+    }
+    buckets.forEach((indices, key) => {
+      const [gx, gz] = key.split(',').map(Number);
+      const chunk = new THREE.InstancedMesh(inst.geometry, inst.material, indices.length);
+      chunk.castShadow = inst.castShadow;
+      chunk.receiveShadow = inst.receiveShadow;
+      const baseColors = inst.instanceColor ? [] : null;
+      indices.forEach((srcIdx, dstIdx) => {
+        inst.getMatrixAt(srcIdx, _m4);
+        chunk.setMatrixAt(dstIdx, _m4);
+        if (inst.instanceColor) {
+          inst.getColorAt(srcIdx, _col);
+          chunk.setColorAt(dstIdx, _col);
+          baseColors.push(_col.clone());
+        }
+      });
+      if (chunk.instanceColor) chunk.instanceColor.needsUpdate = true;
+      chunk.frustumCulled = false;
+      worldGroup.add(chunk);
+      chunkEntries.push({ obj: chunk, cx: (gx + 0.5) * CHUNK_CELL, cz: (gz + 0.5) * CHUNK_CELL, viewDist });
+      if (inst.userData.isField) fieldChunks.push({ chunk, baseColors });
+    });
+    worldGroup.remove(inst);
+    inst.dispose();
+  });
+  chunkGroups.forEach((g) => {
+    chunkEntries.push({ obj: g, cx: g.position.x, cz: g.position.z, viewDist: g.userData.viewDist || 950 });
+  });
+  let lastChunkX = Infinity;
+  let lastChunkZ = Infinity;
+  let visibleChunks = 0;
+  function updateChunks(carX, carZ, force = false) {
+    if (!force && Math.hypot(carX - lastChunkX, carZ - lastChunkZ) < 45) return;
+    lastChunkX = carX;
+    lastChunkZ = carZ;
+    visibleChunks = 0;
+    chunkEntries.forEach((e) => {
+      const d = Math.hypot(e.cx - carX, e.cz - carZ);
+      e.obj.visible = d < e.viewDist + CHUNK_CELL * 0.72;
+      if (e.obj.visible) visibleChunks++;
+    });
+  }
+  updateChunks(spawnPoint.x, spawnPoint.z, true);
+  console.info(`[chunks] entries=${chunkEntries.length} visibleAtSpawn=${visibleChunks}`);
+
+  // Season visuals beyond material colours: winter whitens fields + grass glow
+  function setSeasonVisuals(seasonName) {
+    const winter = seasonName === 'winter';
+    grassMat.emissive.setHex(winter ? 0x9fb4c8 : 0x33551f);
+    grassMat.emissiveIntensity = winter ? 0.55 : 0.85;
+    const snow = new THREE.Color(0xf1f5f9);
+    fieldChunks.forEach(({ chunk, baseColors }) => {
+      if (!baseColors) return;
+      baseColors.forEach((c, i) => chunk.setColorAt(i, winter ? snow : c));
+      if (chunk.instanceColor) chunk.instanceColor.needsUpdate = true;
+    });
+  }
+
+  function updateWorld(dt, elapsed, carPos) {
     windUniforms.uTime.value = elapsed;
+    layoutClouds(elapsed);
+    if (carPos) updateChunks(carPos.x, carPos.z);
     peopleList.forEach((p) => {
       // Walk strictly PARALLEL to the road shoulder
       p.walkOffset += p.walkDir * 1.15 * dt;
@@ -1660,12 +2844,22 @@ export async function createOsmWorld(scene) {
       p.mesh.position.z = p.baseZ + p.dz * p.walkOffset;
       p.mesh.rotation.y = Math.atan2(p.dx * p.walkDir, p.dz * p.walkDir);
       p.mesh.position.y = Math.abs(Math.sin(elapsed * 4.5 + p.phase)) * 0.06;
+      if (carPos) p.mesh.visible = Math.hypot(p.mesh.position.x - carPos.x, p.mesh.position.z - carPos.z) < 650;
     });
   }
 
   function isBlockedByWater(x, z) {
-    // Prevent driving into OSM rivers (east edge / Bighai River)
-    return distToSegments(x, z, riverSegments) < 38;
+    // Bridge deck corridor stays drivable; everywhere else water blocks the car
+    const onBridgeDeck = x > 395 && x < 545 && z > 3180 && z < 5400 &&
+      distToSegments(x, z, roadSegments) < 36;
+    if (onBridgeDeck) return false;
+    if (distToSegments(x, z, riverSegments) < 58) {
+      // A real road crossing (small bridge/culvert) stays drivable
+      return distToSegments(x, z, roadSegments) >= 9;
+    }
+    // Wide river plane east of the bridge span
+    if (x > 545 && z > 3800 && z < 5360) return true;
+    return false;
   }
 
   return {
@@ -1687,5 +2881,7 @@ export async function createOsmWorld(scene) {
     minimapPonds: ponds,
     landmarks: [...landmarks, ...houses.filter((h) => h.markerColor).map((h) => ({ x: h.x, z: h.z, color: h.markerColor }))],
     updateWorld,
+    setSeasonVisuals,
+    chunkStats: () => ({ entries: chunkEntries.length, visible: visibleChunks }),
   };
 }

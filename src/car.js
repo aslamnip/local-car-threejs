@@ -418,6 +418,7 @@ export function createCar(scene, options = {}) {
     hasEngineTune: false,
     hasNitro: false,
     hasEcoTank: false,
+    is2xSpeed: false,
   };
 
   function resetPosition() {
@@ -456,7 +457,9 @@ export function createCar(scene, options = {}) {
   }
 
   function update(dt, input, isDark, obstacles = [], isBlockedByWater = null) {
-    const baseMax = state.hasEngineTune ? 77.8 : 69.45; // 250 KM/H -> 280 KM/H with Engine Tune
+    // Normal mode caps at 140 KM/H (38.89 m/s); 2x mode unlocks 250 KM/H (69.45 m/s)
+    const max2x = state.hasEngineTune ? 77.8 : 69.45;
+    const baseMax = state.is2xSpeed ? max2x : 38.89;
     const nitroActive = state.hasNitro && input.nitro && state.fuel > 2;
     const maxSpeed = state.fuel <= 0 ? 5.5 : nitroActive ? baseMax * 1.15 : baseMax;
     const maxReverse = -18;

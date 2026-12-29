@@ -404,6 +404,35 @@ body {
   border-color: rgba(255, 107, 43, 0.5);
 }
 
+.gas-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.touch-2x-btn {
+  width: 50px;
+  height: 50px;
+  border-radius: 999px;
+  border: 1.5px solid var(--glass-border);
+  background: var(--glass-bg);
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.touch-2x-btn.active {
+  background: linear-gradient(135deg, #ff6b2b, #f59e0b);
+  border-color: #fde68a;
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(255, 107, 43, 0.65);
+}
+
 .touch-btn:active {
   background: var(--accent);
 }

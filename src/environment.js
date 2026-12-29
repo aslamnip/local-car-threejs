@@ -61,7 +61,7 @@ const TIME_PRESETS = {
 
 const SEASON_PRESETS = {
   summer: {
-    groundColor: 0x3f7038,
+    groundColor: 0x4c8a42,
     foliageColor: 0x2d5a27,
     grassColor: 0x4d8c3f,
     showFlowers: true,
@@ -73,9 +73,9 @@ const SEASON_PRESETS = {
     grip: 1.0,
   },
   winter: {
-    groundColor: 0xe2e8f0,
-    foliageColor: 0x94a3b8,
-    grassColor: 0xcbd5e1,
+    groundColor: 0xf8fafc,
+    foliageColor: 0xc3cfdd,
+    grassColor: 0xf1f5f9,
     showFlowers: false,
     windStrength: 1.5,
     waterColor: 0x1e3a5f,
@@ -85,7 +85,7 @@ const SEASON_PRESETS = {
     grip: 0.76,
   },
   autumn: {
-    groundColor: 0x78552b,
+    groundColor: 0x9a6b32,
     foliageColor: 0xd97706,
     grassColor: 0xa16207,
     showFlowers: true,
@@ -97,7 +97,7 @@ const SEASON_PRESETS = {
     grip: 0.95,
   },
   rainy: {
-    groundColor: 0x2a472a,
+    groundColor: 0x356035,
     foliageColor: 0x1e3f20,
     grassColor: 0x2f6b2f,
     showFlowers: true,
@@ -172,6 +172,31 @@ export function createEnvironment(scene, world, weather, car, renderer) {
   const sunDisc = new THREE.Mesh(sunDiscGeo, sunDiscMat);
   scene.add(sunDisc);
 
+  // Moon: plain pale disc + soft glow, fixed south-east (evening/night)
+  const moonGroup = new THREE.Group();
+  const moonDisc = new THREE.Mesh(
+    new THREE.SphereGeometry(24, 24, 24),
+    new THREE.MeshBasicMaterial({ color: 0xf1f5f9, fog: false })
+  );
+  moonGroup.add(moonDisc);
+  const glowCanvas = document.createElement('canvas');
+  glowCanvas.width = glowCanvas.height = 128;
+  const gctx = glowCanvas.getContext('2d');
+  const grad = gctx.createRadialGradient(64, 64, 8, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(226,232,240,0.55)');
+  grad.addColorStop(0.45, 'rgba(203,213,225,0.20)');
+  grad.addColorStop(1, 'rgba(203,213,225,0)');
+  gctx.fillStyle = grad;
+  gctx.fillRect(0, 0, 128, 128);
+  const moonGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(glowCanvas),
+    transparent: true, depthWrite: false, fog: false,
+  }));
+  moonGlow.scale.set(190, 190, 1);
+  moonGroup.add(moonGlow);
+  moonGroup.visible = false;
+  scene.add(moonGroup);
+
   // Night Starfield
   const starCount = 700;
   const starPos = new Float32Array(starCount * 3);
@@ -243,6 +268,7 @@ export function createEnvironment(scene, world, weather, car, renderer) {
     world.groundMat.color.setHex(s.groundColor);
     world.foliageMat.color.setHex(s.foliageColor);
     world.grassMat.color.setHex(s.grassColor);
+    if (world.setSeasonVisuals) world.setSeasonVisuals(currentSeason);
     world.flowerInst.visible = s.showFlowers;
     world.windUniforms.uWindStrength.value = s.windStrength;
     world.waterMat.color.setHex(s.waterColor);
@@ -278,6 +304,13 @@ export function createEnvironment(scene, world, weather, car, renderer) {
 
     const sunDir = t.sunPos.clone().normalize();
     sunDisc.position.copy(carPos).addScaledVector(sunDir, 900);
+
+    // Moon: fixed in the south-east night sky (~39 deg elevation), no clock in game
+    const showMoon = currentTime === 'night' || currentTime === 'evening';
+    moonGroup.visible = showMoon;
+    if (showMoon) {
+      moonGroup.position.set(carPos.x + 565, 650, carPos.z + 565);
+    }
 
     // Keep shadow frustum centered around the car
     sunLight.position.copy(carPos).add(t.sunPos);

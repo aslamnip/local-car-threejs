@@ -405,6 +405,9 @@ window.addEventListener('keydown', (e) => {
     case 'KeyM':
       audio.setMuted(!audio.isMuted);
       break;
+    case 'KeyX':
+      toggle2xSpeed();
+      break;
     case 'ShiftLeft':
     case 'ShiftRight':
     case 'KeyN':
@@ -441,6 +444,20 @@ window.addEventListener('keyup', (e) => {
       break;
   }
 });
+
+const speed2xBtn = document.getElementById('speed-2x-btn');
+function toggle2xSpeed() {
+  car.state.is2xSpeed = !car.state.is2xSpeed;
+  if (speed2xBtn) {
+    speed2xBtn.classList.toggle('active', car.state.is2xSpeed);
+  }
+}
+if (speed2xBtn) {
+  speed2xBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    toggle2xSpeed();
+  });
+}
 
 document.querySelectorAll('.touch-btn').forEach((btn) => {
   const key = btn.dataset.key;
@@ -633,7 +650,7 @@ function animate(now) {
   const carInfo = car.update(dt, input, env.isDark, allObstacles, world.isBlockedByWater);
   if (carInfo.didCollide) audio.playCollision();
   audio.update(carInfo.speedKmh, input.up, carInfo.isBraking, isPlaying, env.currentSeason);
-  world.updateWorld(dt, elapsed);
+  world.updateWorld(dt, elapsed, carInfo.position);
   env.update(carInfo.position);
   weather.update(dt, carInfo.position, elapsed);
   updateCamera(dt, carInfo.position, carInfo.heading);
