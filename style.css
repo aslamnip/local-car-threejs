@@ -211,6 +211,14 @@ body {
   cursor: pointer;
 }
 
+.action-btn.active {
+  background: rgba(255, 107, 43, 0.25);
+  border-color: var(--accent);
+  color: #fff;
+}
+  cursor: pointer;
+}
+
 .action-btn:hover {
   background: rgba(255, 255, 255, 0.18);
 }

@@ -311,21 +311,86 @@ canvas.addEventListener(
 
 const cameraBtn = document.getElementById('camera-btn');
 const lightsBtn = document.getElementById('lights-btn');
+const dynamicBtn = document.getElementById('dynamic-btn');
+const graphicsBtn = document.getElementById('graphics-btn');
+
+// Graphics Quality: Low (mobile/3-4GB RAM lag-free default) vs High (desktop default)
+const GRAPHICS_KEY = 'hd3d_graphics';
+const isMobileDevice = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 768;
+let graphicsQuality = localStorage.getItem(GRAPHICS_KEY) || (isMobileDevice ? 'low' : 'high');
+
+function applyGraphicsQuality() {
+  const isLow = graphicsQuality === 'low';
+  renderer.setPixelRatio(isLow ? 1 : Math.min(window.devicePixelRatio, 1.5));
+  renderer.shadowMap.enabled = !isLow;
+  camera.far = isLow ? 1150 : 2500;
+  camera.updateProjectionMatrix();
+  if (graphicsBtn) {
+    graphicsBtn.textContent = isLow ? 'Graphics: Low' : 'Graphics: High';
+    graphicsBtn.classList.toggle('active', isLow);
+  }
+}
+applyGraphicsQuality();
+
+if (graphicsBtn) {
+  graphicsBtn.addEventListener('click', () => {
+    graphicsQuality = graphicsQuality === 'low' ? 'high' : 'low';
+    localStorage.setItem(GRAPHICS_KEY, graphicsQuality);
+    applyGraphicsQuality();
+  });
+}
+
+// Auto (Dynamic) Time & Weather: primary default mode (cycles while driving)
+let dynamicMode = true;
+const TIME_CYCLE = ['morning', 'day', 'evening', 'night'];
+const SEASON_POOL = ['summer', 'rainy', 'autumn', 'winter'];
+let currentTimeKey = 'day';
+let currentSeasonKey = 'summer';
+let dynamicTimeTimer = 0;
+let dynamicSeasonTimer = 0;
+
+function syncTimeUI(tKey) {
+  currentTimeKey = tKey;
+  document.querySelectorAll('#time-controls .pill-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.time === tKey);
+  });
+  env.setTime(tKey);
+}
+
+function syncSeasonUI(sKey) {
+  currentSeasonKey = sKey;
+  document.querySelectorAll('#season-controls .pill-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.season === sKey);
+  });
+  env.setSeason(sKey);
+}
+
+function setDynamicMode(enabled) {
+  dynamicMode = enabled;
+  if (dynamicBtn) {
+    dynamicBtn.textContent = enabled ? '🔄 Dynamic: ON' : '🔄 Dynamic: OFF';
+    dynamicBtn.classList.toggle('active', enabled);
+  }
+}
+
+if (dynamicBtn) {
+  dynamicBtn.addEventListener('click', () => {
+    setDynamicMode(!dynamicMode);
+  });
+}
 
 document.getElementById('time-controls').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-time]');
   if (!btn) return;
-  document.querySelectorAll('#time-controls .pill-btn').forEach((b) => b.classList.remove('active'));
-  btn.classList.add('active');
-  env.setTime(btn.dataset.time);
+  setDynamicMode(false);
+  syncTimeUI(btn.dataset.time);
 });
 
 document.getElementById('season-controls').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-season]');
   if (!btn) return;
-  document.querySelectorAll('#season-controls .pill-btn').forEach((b) => b.classList.remove('active'));
-  btn.classList.add('active');
-  env.setSeason(btn.dataset.season);
+  setDynamicMode(false);
+  syncSeasonUI(btn.dataset.season);
 });
 
 document.getElementById('color-controls').addEventListener('click', (e) => {
@@ -644,6 +709,23 @@ function animate(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
   elapsed += dt;
+
+  // Auto (Dynamic) Time & Weather cycling while driving
+  if (isPlaying && dynamicMode) {
+    dynamicTimeTimer += dt;
+    dynamicSeasonTimer += dt;
+    if (dynamicTimeTimer >= 65) {
+      dynamicTimeTimer = 0;
+      const nextTime = TIME_CYCLE[(TIME_CYCLE.indexOf(currentTimeKey) + 1) % TIME_CYCLE.length];
+      syncTimeUI(nextTime);
+    }
+    if (dynamicSeasonTimer >= 95) {
+      dynamicSeasonTimer = 0;
+      const choices = SEASON_POOL.filter((s) => s !== currentSeasonKey);
+      const nextSeason = choices[Math.floor(Math.random() * choices.length)];
+      syncSeasonUI(nextSeason);
+    }
+  }
 
   const trafficObstacles = traffic ? traffic.update(dt) : [];
   const allObstacles = trafficObstacles.length ? [...world.obstacles, ...trafficObstacles] : world.obstacles;
