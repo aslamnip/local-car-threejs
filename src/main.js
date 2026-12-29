@@ -314,17 +314,15 @@ const lightsBtn = document.getElementById('lights-btn');
 const dynamicBtn = document.getElementById('dynamic-btn');
 const graphicsBtn = document.getElementById('graphics-btn');
 
-// Graphics Quality: Low (mobile/3-4GB RAM lag-free default) vs High (desktop default)
+// Graphics Quality: High by default; user can switch to Low for 3-4GB RAM phones
 const GRAPHICS_KEY = 'hd3d_graphics';
-const isMobileDevice = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 768;
-let graphicsQuality = localStorage.getItem(GRAPHICS_KEY) || (isMobileDevice ? 'low' : 'high');
+let graphicsQuality = localStorage.getItem(GRAPHICS_KEY) || 'high';
 
 function applyGraphicsQuality() {
   const isLow = graphicsQuality === 'low';
   renderer.setPixelRatio(isLow ? 1 : Math.min(window.devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = !isLow;
-  camera.far = isLow ? 1150 : 2500;
-  camera.updateProjectionMatrix();
+  // Keep camera.far at 3000 so the sky dome never clips into a circle on Low graphics
   if (graphicsBtn) {
     graphicsBtn.textContent = isLow ? 'Graphics: Low' : 'Graphics: High';
     graphicsBtn.classList.toggle('active', isLow);
@@ -352,7 +350,7 @@ let dynamicSeasonTimer = 0;
 function syncTimeUI(tKey) {
   currentTimeKey = tKey;
   document.querySelectorAll('#time-controls .pill-btn').forEach((b) => {
-    b.classList.toggle('active', b.dataset.time === tKey);
+    b.classList.toggle('active', !dynamicMode && b.dataset.time === tKey);
   });
   env.setTime(tKey);
 }
@@ -360,7 +358,7 @@ function syncTimeUI(tKey) {
 function syncSeasonUI(sKey) {
   currentSeasonKey = sKey;
   document.querySelectorAll('#season-controls .pill-btn').forEach((b) => {
-    b.classList.toggle('active', b.dataset.season === sKey);
+    b.classList.toggle('active', !dynamicMode && b.dataset.season === sKey);
   });
   env.setSeason(sKey);
 }
@@ -371,6 +369,12 @@ function setDynamicMode(enabled) {
     dynamicBtn.textContent = enabled ? '🔄 Dynamic: ON' : '🔄 Dynamic: OFF';
     dynamicBtn.classList.toggle('active', enabled);
   }
+  document.querySelectorAll('#time-controls .pill-btn').forEach((b) => {
+    b.classList.toggle('active', !enabled && b.dataset.time === currentTimeKey);
+  });
+  document.querySelectorAll('#season-controls .pill-btn').forEach((b) => {
+    b.classList.toggle('active', !enabled && b.dataset.season === currentSeasonKey);
+  });
 }
 
 if (dynamicBtn) {
@@ -550,6 +554,12 @@ document.addEventListener('visibilitychange', () => {
   if (!isPaused) {
     lastTime = performance.now();
     requestAnimationFrame(animate);
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
   }
 });
 
@@ -706,6 +716,12 @@ function animate(now) {
   if (isPaused) return;
   requestAnimationFrame(animate);
 
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
   elapsed += dt;
@@ -772,3 +788,9 @@ function animate(now) {
 }
 
 requestAnimationFrame(animate);
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
