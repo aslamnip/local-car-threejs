@@ -549,18 +549,28 @@ window.addEventListener('resize', () => {
 });
 
 let isPaused = document.hidden;
+function pauseForBackground() {
+  isPaused = true;
+  Object.keys(input).forEach((k) => {
+    input[k] = false;
+  });
+  audio.suspend();
+}
+
 document.addEventListener('visibilitychange', () => {
-  isPaused = document.hidden;
-  if (!isPaused) {
+  if (document.hidden) {
+    pauseForBackground();
+  } else {
+    isPaused = false;
+    if (isPlaying) audio.resume();
     lastTime = performance.now();
     requestAnimationFrame(animate);
-
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  });
-}
   }
+});
+window.addEventListener('pagehide', pauseForBackground);
+window.addEventListener('blur', pauseForBackground);
+window.addEventListener('focus', () => {
+  if (!document.hidden && isPlaying) audio.resume();
 });
 
 const camTargetPos = new THREE.Vector3();
@@ -716,12 +726,6 @@ function animate(now) {
   if (isPaused) return;
   requestAnimationFrame(animate);
 
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  });
-}
-
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
   elapsed += dt;
@@ -788,6 +792,12 @@ if ('serviceWorker' in navigator) {
 }
 
 requestAnimationFrame(animate);
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

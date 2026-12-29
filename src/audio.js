@@ -206,6 +206,26 @@ export function createAudio() {
 
   function setMuted(val) {
     isMuted = val;
+    if (isMuted && ctx && engineGain) {
+      engineGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+      if (rainGain) rainGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+    }
+  }
+
+  function suspend() {
+    if (!ctx) return;
+    if (engineGain) engineGain.gain.setValueAtTime(0, ctx.currentTime);
+    if (rainGain) rainGain.gain.setValueAtTime(0, ctx.currentTime);
+    if (ctx.state === 'running') {
+      ctx.suspend().catch(() => {});
+    }
+  }
+
+  function resume() {
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
   }
 
   return {
@@ -215,6 +235,8 @@ export function createAudio() {
     playCashChime,
     playCollision,
     setMuted,
+    suspend,
+    resume,
     get isMuted() {
       return isMuted;
     },
