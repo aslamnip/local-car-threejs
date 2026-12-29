@@ -107,7 +107,8 @@ export function createAudio() {
     midOsc.frequency.setTargetAtTime(baseFreq * 2.0, now, 0.08);
     engineFilter.frequency.setTargetAtTime(180 + rpmFactor * 380 + (isAccelerating ? 90 : 0), now, 0.09);
 
-    const targetVol = 0.42 + rpmFactor * 0.42 + (isAccelerating ? 0.14 : 0);
+    const isEngineActive = isAccelerating || isBraking || speedKmh >= 2;
+    const targetVol = isEngineActive ? 0.36 + rpmFactor * 0.46 + (isAccelerating ? 0.14 : 0) : 0;
     engineGain.gain.setTargetAtTime(targetVol, now, 0.09);
 
     if (rainGain) {

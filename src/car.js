@@ -486,6 +486,7 @@ export function createCar(scene, options = {}) {
     } else {
       const sign = Math.sign(state.speed);
       state.speed -= sign * Math.min(Math.abs(state.speed), drag * dt);
+      if (Math.abs(state.speed) < 0.15) state.speed = 0;
     }
 
     if (input.space) {
