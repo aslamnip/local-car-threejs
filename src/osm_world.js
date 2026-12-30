@@ -1372,6 +1372,54 @@ export async function createOsmWorld(scene) {
   const minimapRivers = [];
   const osmBuildings = [];
 
+  // Lebukhali Nagar boundary rect: non-trunk OSM roads are clipped to it so
+  // they terminate cleanly at the wall instead of running into/through it.
+  // The only way in is the straight Entrance Avenue (added below, z=3620).
+  const NAGAR_RECT = { minX: -690, maxX: 90, minZ: 3240, maxZ: 4140 };
+  const clipSegmentToRect = (a, b) => {
+    let t0 = 0;
+    let t1 = 1;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const p = [-dx, dx, -dz, dz];
+    const q = [a.x - NAGAR_RECT.minX, NAGAR_RECT.maxX - a.x, a.z - NAGAR_RECT.minZ, NAGAR_RECT.maxZ - a.z];
+    for (let i = 0; i < 4; i++) {
+      if (p[i] === 0) {
+        if (q[i] < 0) return null;
+      } else {
+        const r = q[i] / p[i];
+        if (p[i] < 0) t0 = Math.max(t0, r);
+        else t1 = Math.min(t1, r);
+        if (t0 > t1) return null;
+      }
+    }
+    return [
+      { x: a.x + dx * t0, z: a.z + dz * t0 },
+      { x: a.x + dx * t1, z: a.z + dz * t1 },
+    ];
+  };
+  const clipRoadToNagar = (pts) => {
+    const inside = (pt) =>
+      pt.x >= NAGAR_RECT.minX && pt.x <= NAGAR_RECT.maxX && pt.z >= NAGAR_RECT.minZ && pt.z <= NAGAR_RECT.maxZ;
+    if (!pts.some(inside) || pts.every(inside)) return [pts];
+    const paths = [];
+    let current = null;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const seg = clipSegmentToRect(pts[i], pts[i + 1]);
+      if (!seg) {
+        current = null;
+        continue;
+      }
+      if (current && Math.hypot(current[current.length - 1].x - seg[0].x, current[current.length - 1].z - seg[0].z) < 0.01) {
+        current.push(seg[1]);
+      } else {
+        current = [seg[0], seg[1]];
+        paths.push(current);
+      }
+    }
+    return paths.filter((path) => path.length >= 2);
+  };
+
   osm.elements.forEach((el) => {
     if (el.type !== 'way' || !el.nodes || el.nodes.length < 2) return;
     const pts = el.nodes.map((id) => nodeMap.get(id)).filter(Boolean);
@@ -1380,6 +1428,10 @@ export async function createOsmWorld(scene) {
     if (el.tags?.highway) {
       // Skip duplicate west carriageway of Payra Bridge
       if (el.id === 996664159 || el.id === 996664161) return;
+      // Diagonal Cantonment Road + the short west stub off the highway are
+      // replaced by the straight Entrance Avenue at z=3620 (first-plan layout);
+      // rendering them would create a second, ungated way into the Nagar.
+      if (el.id === 996664148 || el.id === 1555104754) return;
       // Skip small paths/service roads inside the Payra River water span (keep Payra Bridge 280432694!)
       if (el.id !== 280432694 && el.id !== 996664163) {
         const inPayraRiver = pts.some(
@@ -1391,14 +1443,16 @@ export async function createOsmWorld(scene) {
       const width = el.id === 280432694 ? 20 : isTrunk ? 14 : 7.5;
       const yOff = isTrunk ? 0.14 : 0.1;
       const mat = isTrunk ? roadMat : localRoadMat;
-      const mesh = createRoadRibbon(pts, width, yOff, mat, isTrunk ? 0.06 : 0.1);
-      if (mesh) worldGroup.add(mesh);
-
-      for (let i = 0; i < pts.length - 1; i++) {
-        roadSegments.push({ x1: pts[i].x, z1: pts[i].z, x2: pts[i + 1].x, z2: pts[i + 1].z });
-      }
+      const roadPaths = isTrunk ? [pts] : clipRoadToNagar(pts);
+      roadPaths.forEach((path) => {
+        const mesh = createRoadRibbon(path, width, yOff, mat, isTrunk ? 0.06 : 0.1);
+        if (mesh) worldGroup.add(mesh);
+        for (let i = 0; i < path.length - 1; i++) {
+          roadSegments.push({ x1: path[i].x, z1: path[i].z, x2: path[i + 1].x, z2: path[i + 1].z });
+        }
+        minimapRoads.push({ pts: path, isTrunk });
+      });
       if (isTrunk) trunkPaths.push(pts);
-      minimapRoads.push({ pts, isTrunk });
     } else if (el.tags?.waterway) {
       const mesh = createRoadRibbon(pts, 75, 0.06, waterMat, 0.04);
       if (mesh) worldGroup.add(mesh);
@@ -1507,6 +1561,33 @@ export async function createOsmWorld(scene) {
 
   extraLocalRoads.forEach((pts) => {
     const mesh = createRoadRibbon(pts, 5.6, 0.105, localRoadMat, 0.12);
+    if (mesh) worldGroup.add(mesh);
+    for (let i = 0; i < pts.length - 1; i++) {
+      roadSegments.push({ x1: pts[i].x, z1: pts[i].z, x2: pts[i + 1].x, z2: pts[i + 1].z });
+    }
+    minimapRoads.push({ pts, isTrunk: false });
+  });
+
+  // Lebukhali Nagar straight Entrance Avenue (first-plan layout): main C&B
+  // road west shoulder gate (440,3620) -> straight west through the boundary
+  // opening (90,3620) -> internal grid. Registered HERE, before the road
+  // clearance grid is built, so buildings/trees/lamps keep off these roads.
+  const LEB_AVENUE_Z = 3620;
+  const lebukhaliRoads = [
+    // Entrance Avenue, 12m wide, highway centreline to internal grid
+    { pts: [{ x: 468, z: LEB_AVENUE_Z }, { x: -160, z: LEB_AVENUE_Z }], width: 12 },
+    // Internal grid roads
+    { pts: [{ x: -640, z: 3320 }, { x: -640, z: 3980 }], width: 6.4 },
+    { pts: [{ x: -500, z: 3300 }, { x: -500, z: 3900 }], width: 6.4 },
+    { pts: [{ x: -640, z: 3450 }, { x: -180, z: 3450 }], width: 6.4 },
+    { pts: [{ x: -640, z: 3780 }, { x: -60, z: 3780 }], width: 6.4 },
+    { pts: [{ x: -360, z: 3300 }, { x: -360, z: 3620 }], width: 6.4 },
+    // South connector: avenue -> z3780 grid -> south internal OSM road
+    // (996664155 crosses x=-60 at z~3933), so south blocks connect too
+    { pts: [{ x: -60, z: LEB_AVENUE_Z }, { x: -60, z: 3933 }], width: 6.4 },
+  ];
+  lebukhaliRoads.forEach(({ pts, width }) => {
+    const mesh = createRoadRibbon(pts, width, 0.112, localRoadMat, 0.12);
     if (mesh) worldGroup.add(mesh);
     for (let i = 0; i < pts.length - 1; i++) {
       roadSegments.push({ x1: pts[i].x, z1: pts[i].z, x2: pts[i + 1].x, z2: pts[i + 1].z });
@@ -1949,7 +2030,9 @@ export async function createOsmWorld(scene) {
     const inPlayground =
       (Math.abs(b.x - playground.x) < playground.w * 0.7 && Math.abs(b.z - playground.z) < playground.d * 0.7) ||
       (b.x > -2805 && b.x < -2735 && b.z > -980 && b.z < -790); // St Alfred's field
-    return !nearLandmark && !nearHouse && !nearRoad && !inPond && !inPlayground && !inRiver && !onBridge && !inLebukhaliRiver;
+    // Entrance Avenue clear corridor: no building centre within 24m of centreline
+    const inAvenueCorridor = b.x > -190 && b.x < 480 && Math.abs(b.z - 3620) < 24;
+    return !nearLandmark && !nearHouse && !nearRoad && !inPond && !inPlayground && !inRiver && !onBridge && !inLebukhaliRiver && !inAvenueCorridor;
   });
   if (filteredOsmBuildings.length > 0) {
     const bWallGeo = new THREE.BoxGeometry(1, 3.8, 1);
@@ -2292,6 +2375,7 @@ export async function createOsmWorld(scene) {
     if (Math.abs(x - playground.x) < playground.w * 0.7 && Math.abs(z - playground.z) < playground.d * 0.7)
       return false;
     if (x > -2805 && x < -2735 && z > -980 && z < -790) return false; // St Alfred's field
+    if (x > -190 && x < 480 && Math.abs(z - 3620) < 16) return false; // Entrance Avenue corridor
     if (distToSegments(x, z, riverSegments) < 46) return false;
     return true;
   }
@@ -2755,22 +2839,8 @@ export async function createOsmWorld(scene) {
     const cRand = seededRand(777001);
     let cantBuildings = 0;
 
-    // Extra internal grid roads in the emptier north-west cantonment blocks
-    const cantRoads = [
-      [{ x: -640, z: 3320 }, { x: -640, z: 3980 }],
-      [{ x: -500, z: 3300 }, { x: -500, z: 3900 }],
-      [{ x: -640, z: 3450 }, { x: -180, z: 3450 }],
-      [{ x: -640, z: 3780 }, { x: -60, z: 3780 }],
-      [{ x: -360, z: 3300 }, { x: -360, z: 3620 }],
-    ];
-    cantRoads.forEach((pts) => {
-      const mesh = createRoadRibbon(pts, 6.4, 0.108, localRoadMat, 0.12);
-      if (mesh) worldGroup.add(mesh);
-      for (let i = 0; i < pts.length - 1; i++) {
-        roadSegments.push({ x1: pts[i].x, z1: pts[i].z, x2: pts[i + 1].x, z2: pts[i + 1].z });
-      }
-      minimapRoads.push({ pts, isTrunk: false });
-    });
+    // Internal grid + Entrance Avenue roads are built earlier (lebukhaliRoads)
+    // so the clearance grid knows them before any placement happens.
 
     // Rows of nice buildings, kept clear of every road + hospital footprint
     for (let gx = -620; gx <= 60; gx += 56) {
@@ -2778,7 +2848,7 @@ export async function createOsmWorld(scene) {
         const x = gx + (cRand() - 0.5) * 18;
         const z = gz + (cRand() - 0.5) * 18;
         if (roadClearance(x, z) < 24) continue;
-        if (x > 10 && z > 3840 && z < 3960) continue; // Keep Gate 2 entrance corridor clear of buildings
+        if (Math.abs(z - 3620) < 26) continue; // Entrance Avenue corridor clear of buildings
         if (x > -340 && x < -170 && z > 3900 && z < 4070) continue; // hospital
         if (cRand() < 0.22) continue; // leave lawns/gaps
         const floors = 5 + Math.floor(cRand() * 6); // 5-10 story tall cantonment buildings
@@ -2825,6 +2895,7 @@ export async function createOsmWorld(scene) {
       const x = -680 + cRand() * 820;
       const z = 3260 + cRand() * 880;
       if (roadClearance(x, z) < 10) continue;
+      if (x > -190 && Math.abs(z - 3620) < 16) continue; // Entrance Avenue corridor
       const s = 0.9 + cRand() * 0.7;
       dummy.position.set(x, 0, z);
       dummy.rotation.set(0, cRand() * 6.28, 0);
@@ -2840,7 +2911,7 @@ export async function createOsmWorld(scene) {
     cTreeTrunk.userData.viewDist = 1000; cTreeTop.userData.viewDist = 1000;
     worldGroup.add(cTreeTrunk, cTreeTop); chunkDetailMeshes.push(cTreeTrunk, cTreeTop);
 
-    // Boundary Wall: solid everywhere except the single approved gate opening at (90,3900)
+    // Boundary Wall: solid everywhere except the Entrance Avenue opening at (90,3620)
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.85 });
     const addWallWithRoadGaps = (x1, z1, x2, z2) => {
       const totalLen = Math.hypot(x2 - x1, z2 - z1);
@@ -2855,7 +2926,7 @@ export async function createOsmWorld(scene) {
         const sz2 = z1 + (z2 - z1) * t1;
         const mx = (sx1 + sx2) * 0.5;
         const mz = (sz1 + sz2) * 0.5;
-        if (Math.hypot(mx - 90, mz - 3900) < 18) continue; // Only approved gate opening (90,3900)
+        if (Math.hypot(mx - 90, mz - 3620) < 10) continue; // Only opening: Entrance Avenue (90,3620), 12m wide
         const segLen = Math.hypot(sx2 - sx1, sz2 - sz1);
         const m = new THREE.Mesh(new THREE.BoxGeometry(segLen, 2.6, 0.6), wallMat);
         m.position.set(mx + 260, 1.3, mz - 3650);
@@ -2872,47 +2943,50 @@ export async function createOsmWorld(scene) {
     addWallWithRoadGaps(-690, 4140, 90, 4140);
     addWallWithRoadGaps(90, 3240, 90, 4140);
 
-    // Entrance road connecting Cantonment Road (140.5, 3928.3) seamlessly through Gate 2 (90, 3900) into internal grid
-    const entrancePts = [
-      { x: 140.5, z: 3928.3 }, { x: 90, z: 3900 }, { x: -60, z: 3900 }, { x: -60, z: 3780 },
-    ];
-    const entranceMesh = createRoadRibbon(entrancePts, 7, 0.112, localRoadMat, 0.12);
-    if (entranceMesh) worldGroup.add(entranceMesh);
-    for (let i = 0; i < entrancePts.length - 1; i++) {
-      roadSegments.push({ x1: entrancePts[i].x, z1: entrancePts[i].z, x2: entrancePts[i + 1].x, z2: entrancePts[i + 1].z });
-    }
-    minimapRoads.push({ pts: entrancePts, isTrunk: false });
-
-    // Highway direction sign only (NOT a gate): sole entrance is the gate at (90,3900)
-    const gate1 = new THREE.Group();
-    gate1.position.set(470 + 260, 0, 3300 - 3650);
-    gate1.rotation.y = Math.atan2(359 - 496, 3724 - 3260);
-    const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 6.4, 8),
-      new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.4 }));
-    signPole.position.set(0, 3.2, 0); gate1.add(signPole);
-    const sign1 = createSignboardSprite('লেবুখালী নগর → গেট সামনে', '#14532d', '#facc15');
-    sign1.scale.set(24, 5.2, 1);
-    sign1.position.set(0, 8.4, 0);
-    gate1.add(sign1);
-    cantGroup.add(gate1);
-
-    // লেবুখালী নগর গেট (sole entrance at 90, 3900, on the boundary)
-    const gate = new THREE.Group();
-    gate.position.set(90 + 260, 0, 3900 - 3650);
-    [-11, 11].forEach((dz) => {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(1.6, 8, 1.6),
-        new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 }));
-      p.position.set(0, 4, dz); p.castShadow = true; gate.add(p);
-      obstacles.push({ x: 90, z: 3900 + dz, radius: 1.1 });
+    // Entrance Avenue corridor fences: boundary opening (90,3620) to the
+    // main gate on the C&B road west shoulder (440,3620). Fences sit 15m
+    // either side of the avenue centreline, so the corridor is the only way in.
+    [3605, 3635].forEach((fz) => {
+      for (let fx = 90; fx < 440; fx += 10) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(10, 2.6, 0.6), wallMat);
+        m.position.set(fx + 5 + 260, 1.3, fz - 3650);
+        m.castShadow = true;
+        cantGroup.add(m);
+        obstacles.push({ x: fx + 5, z: fz, radius: 2.2 });
+      }
     });
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 24),
+
+    // Main gate beside the C&B road, west shoulder at (440,3620): pillars
+    // just outside the 12m avenue, beam + sign above, visible from highway.
+    const gate = new THREE.Group();
+    gate.position.set(440 + 260, 0, 3620 - 3650);
+    [-7.5, 7.5].forEach((dz) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(1.8, 8.5, 1.8),
+        new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 }));
+      p.position.set(0, 4.25, dz); p.castShadow = true; gate.add(p);
+      obstacles.push({ x: 440, z: 3620 + dz, radius: 1.2 });
+    });
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.8, 17),
       new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 }));
-    beam.position.set(0, 8.2, 0); gate.add(beam);
+    beam.position.set(0, 8.8, 0); gate.add(beam);
     const gSign = createSignboardSprite('লেবুখালী নগর গেট', '#14532d', '#facc15');
-    gSign.scale.set(24, 5.3, 1);
-    gSign.position.set(0, 11.5, 0);
+    gSign.scale.set(26, 5.7, 1);
+    gSign.position.set(0, 12.4, 0);
     gate.add(gSign);
     cantGroup.add(gate);
+
+    // Junction direction sign on the east shoulder facing highway traffic,
+    // right at the avenue turning (opposite the Adorsho Gram road).
+    const signGroup = new THREE.Group();
+    signGroup.position.set(486 + 260, 0, 3586 - 3650);
+    const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 6.4, 8),
+      new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.4 }));
+    signPole.position.set(0, 3.2, 0); signGroup.add(signPole);
+    const dirSign = createSignboardSprite('← লেবুখালী নগর গেট', '#14532d', '#facc15');
+    dirSign.scale.set(24, 5.2, 1);
+    dirSign.position.set(0, 8.4, 0);
+    signGroup.add(dirSign);
+    cantGroup.add(signGroup);
 
     // hospital Barishal landmark building (OSM footprint centre ~-257,3985)
     const cmh = buildLandmarkStructure(
