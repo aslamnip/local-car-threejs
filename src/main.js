@@ -784,8 +784,9 @@ let hasInitCam = false;
 function updateCamera(dt, carPos, heading) {
   // GTA-style auto-recentering behind the car when Gas or Brake is pressed
   if (!isDraggingCam && (input.up || input.down)) {
-    const recenterAlpha = 1 - Math.exp(-3.8 * dt);
+    const recenterAlpha = 1 - Math.exp(-3.2 * dt);
     camYawOffset = THREE.MathUtils.lerp(camYawOffset, 0, recenterAlpha);
+    camPitchOffset = THREE.MathUtils.lerp(camPitchOffset, 0.28, recenterAlpha);
   }
 
   const mode = CAMERA_MODES[cameraModeIndex];
@@ -795,8 +796,8 @@ function updateCamera(dt, carPos, heading) {
   const isCompactView = window.innerHeight < 540 || window.innerWidth < 768;
 
   // Frame-rate independent exponential damping eliminates micro-jitter / shaking
-  const posAlpha = 1 - Math.exp(-(isDraggingCam ? 22 : 12) * dt);
-  const lookAlpha = 1 - Math.exp(-16 * dt);
+  const posAlpha = 1 - Math.exp(-(isDraggingCam ? 18 : 8) * dt);
+  const lookAlpha = 1 - Math.exp(-10 * dt);
 
   if (mode === 'Chase') {
     const dist = (isCompactView ? 7.6 : 9.6) * camZoom;
@@ -1098,9 +1099,9 @@ function animate(now) {
   }
   // Speed feel: FOV widens with speed (stronger on High), vignette deepens
   const speedT = Math.min(1, carInfo.speedKmh / 180);
-  const targetFov = 62 + speedT * (graphicsQuality === 'high' ? 11 : 6);
+  const targetFov = 62 + speedT * (graphicsQuality === 'high' ? 5.5 : 3);
   if (Math.abs(camera.fov - targetFov) > 0.05) {
-    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 3.5);
+    camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-2.2 * dt));
     camera.updateProjectionMatrix();
   }
   car.setRaining(env.currentSeason === 'rainy');

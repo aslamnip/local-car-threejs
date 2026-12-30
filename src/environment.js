@@ -151,12 +151,10 @@ export function createEnvironment(scene, world, weather, car, renderer) {
       void main() {
         vec3 dir = normalize(vLocalPos);
         float h = clamp(dir.y, 0.0, 1.0);
-        vec3 col = mix(horizonColor, topColor, pow(h, 0.5));
-        col += horizonColor * pow(1.0 - h, 6.0) * 0.35;
+        vec3 col = mix(horizonColor, topColor, pow(h, 0.55));
         float sunAmt = max(dot(dir, sunDir), 0.0);
-        col += sunColor * pow(sunAmt, 350.0) * 2.4;
-        col += sunColor * pow(sunAmt, 48.0) * 0.7;
-        col += sunColor * pow(sunAmt, 6.0) * 0.16;
+        col += sunColor * pow(sunAmt, 48.0) * 0.65;
+        col += sunColor * pow(sunAmt, 6.0) * 0.14;
         gl_FragColor = vec4(col, 1.0);
       }
     `,

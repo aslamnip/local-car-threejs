@@ -643,12 +643,12 @@ export function createCar(scene, options = {}) {
     });
     steeringWheel.rotation.z = -state.steerAngle * 2.2;
 
-    const headlightsOn = state.lightsMode === 'on' || (state.lightsMode === 'auto' && isDark);
+    const headlightsOn = state.lightsMode === 'on' || (state.lightsMode === 'auto' && (isDark || isRaining));
     const targetBeam = headlightsOn ? 55 : 0;
     leftBeam.intensity = targetBeam;
     rightBeam.intensity = targetBeam;
-    headlightMat.emissiveIntensity = headlightsOn ? 2.2 : 0.3;
-    taillightMat.emissiveIntensity = isBraking ? 2.4 : headlightsOn ? 1.1 : 0.3;
+    headlightMat.emissiveIntensity = headlightsOn ? 2.2 : 0;
+    taillightMat.emissiveIntensity = isBraking ? 2.4 : headlightsOn ? 1.1 : 0;
     headGlowMat.opacity = headlightsOn ? 0.4 : 0;
     tailGlowMat.opacity = isBraking ? 0.3 : headlightsOn ? 0.15 : 0;
     // Cones near-invisible on a clear night; only rain/fog makes them show.

@@ -168,7 +168,7 @@ export function createTraffic(scene, trunkPaths = [], graph = null) {
       kind, mesh, speed, radius, x: 0, z: 0,
       dist: Math.random() * Math.max(1, trunk.total),
       dir: Math.random() < 0.5 ? 1 : -1,
-      node: null, target: null, heading: 0, active: false,
+      node: null, target: null, prevNode: null, heading: 0, active: false,
     };
     vehicles.push(v);
     return v;
@@ -207,6 +207,7 @@ export function createTraffic(scene, trunkPaths = [], graph = null) {
     v.x = node.x;
     v.z = node.z;
     v.target = null;
+    v.prevNode = null;
     v.active = true;
     v.mesh.visible = true;
   }
@@ -257,15 +258,32 @@ export function createTraffic(scene, trunkPaths = [], graph = null) {
           }
           // Easy-bikes/honda/bicycle avoid trunk edges when a choice exists.
           const local = edges.filter((e) => !e.trunk);
-          const pool = local.length ? local : edges;
-          const e = pool[Math.floor(Math.random() * pool.length)];
-          v.target = e.to;
+          let pool = local.length ? local : edges;
+          // Never backtrack to the previous node unless it is a dead end.
+          const forward = pool.filter((e) => e.to !== v.prevNode);
+          if (forward.length) pool = forward;
+          // Prefer the straightest continuation (smallest heading change),
+          // with a little randomness among near-straight options.
+          const here = graph.nodes[v.node];
+          let best = null;
+          let bestScore = -Infinity;
+          for (const e of pool) {
+            const n = graph.nodes[e.to];
+            const ang = Math.atan2(n.x - here.x, n.z - here.z);
+            let dh = ang - v.heading;
+            while (dh > Math.PI) dh -= Math.PI * 2;
+            while (dh < -Math.PI) dh += Math.PI * 2;
+            const score = Math.cos(dh) + Math.random() * 0.35;
+            if (score > bestScore) { bestScore = score; best = e; }
+          }
+          v.target = best.to;
         }
         const t = graph.nodes[v.target];
         const dx = t.x - v.x;
         const dz = t.z - v.z;
         const d = Math.hypot(dx, dz);
         if (d < 2.5) {
+          v.prevNode = v.node;
           v.node = v.target;
           v.target = null;
         } else {

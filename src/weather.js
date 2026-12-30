@@ -34,6 +34,19 @@ export function createWeather(scene) {
   sctx.fillRect(7, 0, 2, 64);
   const streakTex = new THREE.CanvasTexture(streakCanvas);
 
+  // Round soft sprite so snowflakes are discs, not squares.
+  const flakeCanvas = document.createElement('canvas');
+  flakeCanvas.width = 64;
+  flakeCanvas.height = 64;
+  const fctx = flakeCanvas.getContext('2d');
+  const fgrad = fctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  fgrad.addColorStop(0, 'rgba(255,255,255,1)');
+  fgrad.addColorStop(0.45, 'rgba(255,255,255,0.85)');
+  fgrad.addColorStop(1, 'rgba(255,255,255,0)');
+  fctx.fillStyle = fgrad;
+  fctx.fillRect(0, 0, 64, 64);
+  const flakeTex = new THREE.CanvasTexture(flakeCanvas);
+
   const mat = new THREE.PointsMaterial({
     color: 0xffffff,
     size: 0.35,
@@ -57,9 +70,9 @@ export function createWeather(scene) {
     points.visible = true;
     if (mode === 'snow') {
       mat.color.setHex(0xf8fafc);
-      mat.map = null;
-      mat.size = 0.42;
-      mat.opacity = 0.85;
+      mat.map = flakeTex;
+      mat.size = 0.28;
+      mat.opacity = 0.75;
     } else if (mode === 'rain') {
       mat.color.setHex(0xa8c8e8);
       mat.map = streakTex;
