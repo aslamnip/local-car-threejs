@@ -43,21 +43,51 @@
       <div class="loading-bar-track">
         <div id="loading-bar-fill" class="loading-bar-fill"></div>
       </div>
-      <p class="loading-tip">TIP: Tap 2x above GAS for 250 KM/H • Drag screen for 360° Look</p>
+      <p class="loading-tip">TIP: Tap speed button: 0.5x slow • 1x normal • 2x fast • Drag screen for 360° Look</p>
     </div>
   </div>
 
   <canvas id="game-canvas" role="img" aria-label="Interactive 3D open-world car driving game"></canvas>
 
-  <!-- Start Screen Menu (Shown on page load & when Exit is clicked) -->
+  <!-- Start Screen Menu: big-game style, 4 modes + Settings/Garage panels -->
   <div class="start-overlay" id="start-overlay">
-    <div class="start-card">
+    <div class="start-card menu-card">
       <div class="start-header">
         <div class="brand-title">LOCAL DRIVE <span class="badge">3D</span></div>
-        <p class="start-subtitle">Open World Driving • Total Plays: <strong id="play-count">...</strong></p>
+        <p class="start-subtitle">Bakerganj • Lebukhali • Payra Bridge • Plays: <strong id="play-count">...</strong></p>
       </div>
 
-      <div class="panel-body">
+      <div class="mode-grid" id="mode-controls" role="radiogroup" aria-label="Game mode">
+        <button type="button" class="mode-card mode-free" data-mode="free">
+          <span class="mode-icon">🚗</span>
+          <span class="mode-name">Free Ride</span>
+          <span class="mode-desc">No mission, just drive</span>
+        </button>
+        <button type="button" class="mode-card mode-taxi active" data-mode="taxi">
+          <span class="mode-icon">🚕</span>
+          <span class="mode-name">Taxi Driver</span>
+          <span class="mode-desc">Pick &amp; drop, earn ৳</span>
+        </button>
+        <button type="button" class="mode-card mode-police" data-mode="police">
+          <span class="mode-icon">🚓</span>
+          <span class="mode-name">Police</span>
+          <span class="mode-desc">Chase the criminal</span>
+        </button>
+        <button type="button" class="mode-card mode-race" data-mode="race">
+          <span class="mode-icon">🏁</span>
+          <span class="mode-name">Race</span>
+          <span class="mode-desc">Beat 3 AI racers</span>
+        </button>
+      </div>
+      <p class="mode-note" id="mode-note">Taxi pick &amp; drop mission</p>
+
+      <div class="action-row menu-tabs">
+        <button type="button" id="settings-tab-btn" class="action-btn">⚙ Settings</button>
+        <button type="button" id="garage-tab-btn" class="action-btn">🔧 Garage</button>
+        <button type="button" id="wallet-tab-btn" class="action-btn">💰 <span id="menu-wallet" class="wallet-tk">৳0</span></button>
+      </div>
+
+      <div class="panel-body menu-panel hidden" id="settings-panel">
         <div class="control-group">
           <label class="group-label">Map</label>
           <div class="pill-grid" id="map-controls">
@@ -65,12 +95,10 @@
             <button type="button" class="pill-btn" data-map="coastal">Coastal Hills</button>
           </div>
         </div>
-
         <div class="action-row">
           <button type="button" id="dynamic-btn" class="action-btn active">🔄 Dynamic: ON</button>
           <button type="button" id="graphics-btn" class="action-btn">Graphics: High</button>
         </div>
-
         <div class="control-group">
           <label class="group-label">Time of Day</label>
           <div class="pill-grid" id="time-controls">
@@ -80,7 +108,6 @@
             <button type="button" class="pill-btn" data-time="night">Night</button>
           </div>
         </div>
-
         <div class="control-group">
           <label class="group-label">Season</label>
           <div class="pill-grid" id="season-controls">
@@ -90,38 +117,49 @@
             <button type="button" class="pill-btn" data-season="rainy">Rainy</button>
           </div>
         </div>
-
-        <div class="control-group">
-          <label class="group-label">Car Paint</label>
-          <div class="swatch-row" id="color-controls">
-            <button type="button" class="swatch" data-color="#ff5e1a" style="background:#ff5e1a" title="Sunset Orange"></button>
-            <button type="button" class="swatch" data-color="#1d6ff2" style="background:#1d6ff2" title="Cobalt Blue"></button>
-            <button type="button" class="swatch" data-color="#e11d48" style="background:#e11d48" title="Crimson Red"></button>
-            <button type="button" class="swatch active" data-color="#f4f6f8" style="background:#f4f6f8" title="Pearl White"></button>
-            <button type="button" class="swatch" data-color="#1e293b" style="background:#1e293b" title="Stealth Charcoal"></button>
-          </div>
-        </div>
-
         <div class="action-row">
           <button type="button" id="camera-btn" class="action-btn">Cam: Chase (C)</button>
           <button type="button" id="lights-btn" class="action-btn">Lights: Auto (L)</button>
+          <button type="button" id="sound-btn" class="action-btn">🔊 Sound: ON</button>
         </div>
+      </div>
 
+      <div class="panel-body menu-panel hidden" id="garage-panel">
         <div class="control-group">
-          <label class="group-label">Garage Upgrades • Wallet: <span id="menu-wallet" class="wallet-tk">৳0</span></label>
+          <label class="group-label">Car Paint</label>
+          <div class="swatch-row" id="color-controls">
+            <button type="button" class="swatch active" data-color="#f4f6f8" style="background:#f4f6f8" title="Pearl White"></button>
+            <button type="button" class="swatch" data-color="#ff5e1a" style="background:#ff5e1a" title="Sunset Orange"></button>
+            <button type="button" class="swatch" data-color="#1d6ff2" style="background:#1d6ff2" title="Cobalt Blue"></button>
+            <button type="button" class="swatch" data-color="#e11d48" style="background:#e11d48" title="Crimson Red"></button>
+            <button type="button" class="swatch" data-color="#1e293b" style="background:#1e293b" title="Stealth Charcoal"></button>
+          </div>
+        </div>
+        <div class="control-group">
+          <label class="group-label">Garage Upgrades</label>
           <div class="upgrade-grid" id="upgrade-controls">
             <button type="button" class="pill-btn" data-upgrade="engine" data-cost="50">Engine 280 (৳50)</button>
             <button type="button" class="pill-btn" data-upgrade="nitro" data-cost="80">Nitro [Shift] (৳80)</button>
             <button type="button" class="pill-btn" data-upgrade="eco" data-cost="40">Eco Tank 2x (৳40)</button>
           </div>
         </div>
-
-        <button type="button" id="start-btn" class="start-btn">Start</button>
-
-        <div class="menu-hints">
-          <span>WASD / Arrows: Drive</span> • <span>Drag: 360° Look</span> • <span>H: Horn</span> • <span>M: Mute</span> • <span>C: Camera</span> • <span>L: Lights</span> • <span>R: Reset</span>
-        </div>
       </div>
+
+      <button type="button" id="start-btn" class="start-btn">▶ Start Taxi</button>
+
+      <div class="menu-hints">
+        <span>WASD / Arrows: Drive</span> • <span>Drag: 360° Look</span> • <span>X: 0.5x/1x/2x</span> • <span>H: Horn</span> • <span>M: Mute</span> • <span>C: Camera</span> • <span>L: Lights</span> • <span>R: Reset</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mode result banner (race finish / police catch or escape) -->
+  <div id="result-banner" class="result-banner hidden">
+    <div class="result-title" id="result-title">🏁 Finished</div>
+    <div class="result-detail" id="result-detail"></div>
+    <div class="action-row">
+      <button type="button" id="result-restart-btn" class="action-btn">↻ Play Again</button>
+      <button type="button" id="result-menu-btn" class="action-btn">☰ Menu</button>
     </div>
   </div>
 
@@ -133,7 +171,7 @@
     <span id="mission-dist" class="mission-dist">0m</span>
   </div>
   <div class="top-right-actions hidden" id="driving-actions">
-    <button type="button" id="hud-2x-btn" class="hud-action-btn" title="Toggle 2x Speed (X)">⚡ 2x</button>
+    <button type="button" id="hud-2x-btn" class="hud-action-btn" title="Speed limiter 0.5x / 1x / 2x (X)">⚡ 1x</button>
     <button type="button" id="hud-taxi-btn" class="hud-action-btn" title="Toggle Taxi Mission">🚕 Taxi: ON</button>
     <button type="button" id="hud-cam-btn" class="hud-action-btn" title="Switch Camera">📷 Chase</button>
     <button type="button" id="fullscreen-btn" class="hud-action-btn" title="Fullscreen Landscape">⛶ Full</button>
@@ -150,7 +188,7 @@
     <div class="touch-pedals">
       <button type="button" class="touch-btn brake" data-key="down" aria-label="Brake or Reverse">BRK</button>
       <div class="gas-stack">
-        <button type="button" id="speed-2x-btn" class="touch-2x-btn" aria-label="Toggle 2x Max Speed">2x</button>
+        <button type="button" id="speed-2x-btn" class="touch-2x-btn" aria-label="Speed limiter 0.5x 1x 2x">1x</button>
         <button type="button" class="touch-btn gas" data-key="up" aria-label="Accelerate">GAS</button>
       </div>
     </div>

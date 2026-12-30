@@ -258,12 +258,12 @@ export function createCar(scene, options = {}) {
   [-0.72, 0.72].forEach((x) => {
     const spr = new THREE.Sprite(headGlowMat);
     spr.position.set(x, 0.56, 2.32);
-    spr.scale.set(1.5, 0.8, 1);
+    spr.scale.set(0.85, 0.45, 1);
     chassis.add(spr);
   });
   const tailGlow = new THREE.Sprite(tailGlowMat);
   tailGlow.position.set(0, 0.74, -2.34);
-  tailGlow.scale.set(2.4, 0.7, 1);
+  tailGlow.scale.set(1.25, 0.34, 1);
   chassis.add(tailGlow);
 
   // Visible headlight cones at night (fake volumetrics, additive)
@@ -272,9 +272,9 @@ export function createCar(scene, options = {}) {
     depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
   });
   [-0.7, 0.7].forEach((x) => {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(2.0, 15, 18, 1, true), coneMat);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(1.35, 9, 18, 1, true), coneMat);
     cone.rotation.x = -Math.PI / 2 - 0.045;
-    cone.position.set(x, 0.55, 2.2 + 7.5);
+    cone.position.set(x, 0.55, 2.2 + 4.5);
     chassis.add(cone);
   });
 
@@ -470,6 +470,7 @@ export function createCar(scene, options = {}) {
     hasNitro: false,
     hasEcoTank: false,
     is2xSpeed: false,
+    speedFactor: 1, // 0.5 limiter / 1 normal / 2 fast (player top-speed cap only)
   };
 
   function resetPosition() {
@@ -508,13 +509,15 @@ export function createCar(scene, options = {}) {
   }
 
   function update(dt, input, isDark, obstacles = [], isBlockedByWater = null) {
-    // Normal mode caps at 140 KM/H (38.89 m/s); 2x mode unlocks 250 KM/H (69.45 m/s)
-    const max2x = state.hasEngineTune ? 77.8 : 69.45;
-    const baseMax = state.is2xSpeed ? max2x : 38.89;
+    // Speed limiter: 0.5X caps player top speed at ~70 KM/H for narrow roads,
+    // 1X = 140 KM/H, 2X = 250 KM/H. Only the player's cap changes; mission
+    // timers and traffic keep normal time (not slow motion).
+    const factor = state.speedFactor || 1;
+    const baseMax = factor >= 2 ? (state.hasEngineTune ? 77.8 : 69.45) : 38.89 * factor;
     const nitroActive = state.hasNitro && input.nitro && state.fuel > 2;
     const maxSpeed = state.fuel <= 0 ? 5.5 : nitroActive ? baseMax * 1.15 : baseMax;
     const maxReverse = -18;
-    const accel = nitroActive ? 46 : state.is2xSpeed ? 38 : 28;
+    const accel = nitroActive ? 46 : factor >= 2 ? 38 : factor <= 0.5 ? 20 : 28;
     const brakeForce = 42;
     const drag = 5.2;
 
@@ -639,11 +642,12 @@ export function createCar(scene, options = {}) {
     const targetBeam = headlightsOn ? 55 : 0;
     leftBeam.intensity = targetBeam;
     rightBeam.intensity = targetBeam;
-    headlightMat.emissiveIntensity = headlightsOn ? 3.4 : 0.3;
-    taillightMat.emissiveIntensity = isBraking ? 4.2 : headlightsOn ? 1.8 : 0.3;
-    headGlowMat.opacity = headlightsOn ? 0.85 : 0;
-    tailGlowMat.opacity = isBraking ? 0.65 : headlightsOn ? 0.32 : 0;
-    coneMat.opacity += ((headlightsOn ? 0.026 : 0) - coneMat.opacity) * Math.min(1, dt * 6);
+    headlightMat.emissiveIntensity = headlightsOn ? 2.2 : 0.3;
+    taillightMat.emissiveIntensity = isBraking ? 2.4 : headlightsOn ? 1.1 : 0.3;
+    headGlowMat.opacity = headlightsOn ? 0.4 : 0;
+    tailGlowMat.opacity = isBraking ? 0.3 : headlightsOn ? 0.15 : 0;
+    // Cones near-invisible on a clear night; only rain/fog makes them show.
+    coneMat.opacity += ((headlightsOn ? (isRaining ? 0.02 : 0.005) : 0) - coneMat.opacity) * Math.min(1, dt * 6);
 
     // Rain spray kicked up behind the rear wheels at speed
     const spraying = isRaining && sprayQuality === 'high' && Math.abs(state.speed) > 7;
@@ -686,12 +690,24 @@ export function createCar(scene, options = {}) {
     };
   }
 
+  function teleport(x, z, heading) {
+    state.x = x;
+    state.z = z;
+    state.heading = heading;
+    state.speed = 0;
+    state.steerAngle = 0;
+    carRoot.position.set(x, 0.15, z);
+    carRoot.rotation.set(0, heading, 0);
+  }
+
   return {
     mesh: carRoot,
     state,
     update,
     resetPosition,
+    teleport,
     setPaintColor,
+    getPaintColor: () => selectedPaintHex,
     setGraphicsQuality: (quality) => { sprayQuality = quality; },
     setRaining: (raining) => { isRaining = Boolean(raining); },
   };

@@ -251,7 +251,7 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
   const arrowMat = new THREE.MeshStandardMaterial({
     color: 0x22c55e,
     emissive: 0x16a34a,
-    emissiveIntensity: 0.6,
+    emissiveIntensity: 0, // arrow glow OFF (user play-test: green bloom too strong)
     roughness: 0.3,
   });
   const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 1.1), arrowMat);
@@ -317,7 +317,7 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
     ringMat.color.setHex(colorHex);
     beamMat.color.setHex(colorHex);
     arrowMat.color.setHex(colorHex);
-    arrowMat.emissive.setHex(colorHex);
+    arrowMat.emissive.setHex(0x000000);
     passengerGroup.visible = phase === 'pickup';
     if (passengerGroup.visible) {
       passengerGroup.position.y = Math.abs(Math.sin(elapsed * 5)) * 0.22;
@@ -370,6 +370,12 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
     };
   }
 
+  function addTk(amount) {
+    walletTk += amount;
+    localStorage.setItem(WALLET_KEY, String(walletTk));
+    return walletTk;
+  }
+
   function spendTk(amount) {
     if (walletTk < amount) return false;
     walletTk -= amount;
@@ -380,6 +386,7 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
   return {
     update,
     spendTk,
+    addTk,
     setTaxiEnabled,
     getActiveTarget,
     stops,

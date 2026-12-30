@@ -7,6 +7,8 @@ import { createEnvironment } from './environment.js';
 import { createAudio } from './audio.js';
 import { createMissionManager } from './missions.js';
 import { createTraffic } from './traffic.js';
+import { createModes } from './modes.js';
+import { buildRoadGraph } from './roadgraph.js';
 import { createPostFX } from './graphics.js';
 
 const params = new URLSearchParams(window.location.search);
@@ -88,7 +90,15 @@ const weather = createWeather(scene);
 const env = createEnvironment(scene, world, weather, car, renderer);
 const audio = createAudio();
 const missions = mapMode === 'osm' ? createMissionManager(scene, world.landmarks, world.roadSegments) : null;
-const traffic = mapMode === 'osm' ? createTraffic(scene, world.trunkPaths) : null;
+const roadGraph = mapMode === 'osm' ? buildRoadGraph(world.roadSegments, world.trunkPaths) : null;
+const traffic = mapMode === 'osm' ? createTraffic(scene, world.trunkPaths, roadGraph) : null;
+const modes = mapMode === 'osm'
+  ? createModes(scene, world, roadGraph, car, {
+      onReward: (tk) => { if (missions) missions.addTk(tk); },
+      onCheckpoint: () => audio.playCashChime(),
+      onFinish: (result) => showResult(result),
+    })
+  : null;
 if (world.setGraphicsQuality) world.setGraphicsQuality(graphicsQuality, world.spawnPoint);
 env.setGraphicsQuality(graphicsQuality);
 weather.setGraphicsQuality(graphicsQuality);
@@ -247,14 +257,104 @@ async function exitToPortraitMode() {
   }
 }
 
+// ---- Game modes: Free Ride / Taxi (default) / Police / Race ----
+let selectedMode = 'taxi';
+const MODE_NOTES = {
+  free: 'No mission — just drive around',
+  taxi: 'Taxi pick & drop mission',
+  police: 'ধাওয়া: catch the criminal on small roads (Real Area)',
+  race: 'Checkpoint race on the C&B road to Payra Bridge (Real Area)',
+};
+const MODE_START_LABEL = {
+  free: '▶ Start Free Ride',
+  taxi: '▶ Start Taxi',
+  police: '▶ Start Police Chase',
+  race: '▶ Start Race',
+};
+const modeNoteEl = document.getElementById('mode-note');
+function selectMode(next) {
+  selectedMode = next;
+  document.querySelectorAll('#mode-controls .mode-card').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === next);
+  });
+  if (modeNoteEl) {
+    modeNoteEl.textContent = (next === 'police' || next === 'race') && mapMode !== 'osm'
+      ? 'Police/Race need Real Area map — switch in Settings'
+      : MODE_NOTES[next];
+  }
+  startBtn.textContent = MODE_START_LABEL[next];
+}
+document.getElementById('mode-controls').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-mode]');
+  if (btn) selectMode(btn.dataset.mode);
+});
+selectMode('taxi');
+
+// Settings / Garage panels (same page, no reload, no load cost)
+const settingsPanel = document.getElementById('settings-panel');
+const garagePanel = document.getElementById('garage-panel');
+function togglePanel(panel, btn) {
+  const willShow = panel.classList.contains('hidden');
+  settingsPanel.classList.add('hidden');
+  garagePanel.classList.add('hidden');
+  document.getElementById('settings-tab-btn').classList.remove('active');
+  document.getElementById('garage-tab-btn').classList.remove('active');
+  if (willShow) {
+    panel.classList.remove('hidden');
+    btn.classList.add('active');
+  }
+}
+document.getElementById('settings-tab-btn').addEventListener('click', (e) => togglePanel(settingsPanel, e.currentTarget));
+document.getElementById('garage-tab-btn').addEventListener('click', (e) => togglePanel(garagePanel, e.currentTarget));
+document.getElementById('wallet-tab-btn').addEventListener('click', () => {
+  applyUpgradesToCar();
+  togglePanel(garagePanel, document.getElementById('garage-tab-btn'));
+});
+const soundBtn = document.getElementById('sound-btn');
+if (soundBtn) {
+  soundBtn.addEventListener('click', () => {
+    audio.init();
+    audio.setMuted(!audio.isMuted);
+    soundBtn.textContent = audio.isMuted ? '🔇 Sound: OFF' : '🔊 Sound: ON';
+    soundBtn.classList.toggle('active', audio.isMuted);
+  });
+}
+
+// Result banner (race/police finish)
+const resultBanner = document.getElementById('result-banner');
+function showResult(result) {
+  document.getElementById('result-title').textContent = result.title;
+  document.getElementById('result-detail').textContent = result.detail;
+  resultBanner.classList.remove('hidden');
+  applyUpgradesToCar();
+}
+document.getElementById('result-restart-btn').addEventListener('click', () => {
+  resultBanner.classList.add('hidden');
+  if (modes) modes.start(selectedMode);
+});
+document.getElementById('result-menu-btn').addEventListener('click', () => {
+  resultBanner.classList.add('hidden');
+  exitBtn.click();
+});
+
 startBtn.addEventListener('click', () => {
   audio.init();
   incrementPlayCount();
   isPlaying = true;
   startOverlay.classList.add('hidden');
+  resultBanner.classList.add('hidden');
   drivingActions.classList.remove('hidden');
   speedPill.classList.remove('hidden');
-  if (missions) missionPill.classList.remove('hidden');
+  // Apply selected mode. Police/Race are Real Area only.
+  let modeToStart = selectedMode;
+  if ((modeToStart === 'police' || modeToStart === 'race') && !modes) modeToStart = 'free';
+  if (missions) missions.setTaxiEnabled(modeToStart === 'taxi');
+  if (modes) modes.start(modeToStart);
+  if (traffic) traffic.setDensity(modeToStart, graphicsQuality);
+  hudTaxiBtn.classList.toggle('hidden', modeToStart !== 'taxi');
+  if (missions && modeToStart === 'taxi') missionPill.classList.remove('hidden');
+  else if (modeToStart === 'race' || modeToStart === 'police') missionPill.classList.remove('hidden');
+  else missionPill.classList.add('hidden');
   if (mapMode === 'osm') minimapCanvas.classList.remove('hidden');
   touchControls.classList.remove('hidden');
 
@@ -266,6 +366,8 @@ startBtn.addEventListener('click', () => {
 
 exitBtn.addEventListener('click', () => {
   isPlaying = false;
+  if (modes) modes.stop();
+  resultBanner.classList.add('hidden');
   applyUpgradesToCar();
   exitToPortraitMode();
   startOverlay.classList.remove('hidden');
@@ -378,6 +480,7 @@ function applyGraphicsQuality() {
   env.setGraphicsQuality(graphicsQuality);
   weather.setGraphicsQuality(graphicsQuality);
   car.setGraphicsQuality(graphicsQuality);
+  if (traffic) traffic.setDensity(selectedMode, graphicsQuality);
   if (postFX) postFX.setSize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
   if (graphicsBtn) {
     graphicsBtn.textContent = isLow ? 'Graphics: Low' : 'Graphics: High';
@@ -573,12 +676,21 @@ window.addEventListener('keyup', (e) => {
 
 const speed2xBtn = document.getElementById('speed-2x-btn');
 const hud2xBtn = document.getElementById('hud-2x-btn');
+// Speed limiter cycle: 0.5X (narrow roads) -> 1X -> 2X -> 0.5X ...
+// Caps only the player's top speed; timers/traffic run at normal time.
+const SPEED_FACTORS = [0.5, 1, 2];
 function toggle2xSpeed() {
-  car.state.is2xSpeed = !car.state.is2xSpeed;
-  if (speed2xBtn) speed2xBtn.classList.toggle('active', car.state.is2xSpeed);
+  const idx = SPEED_FACTORS.indexOf(car.state.speedFactor || 1);
+  car.state.speedFactor = SPEED_FACTORS[(idx + 1) % SPEED_FACTORS.length];
+  car.state.is2xSpeed = car.state.speedFactor >= 2;
+  const label = `${car.state.speedFactor}x`;
+  if (speed2xBtn) {
+    speed2xBtn.textContent = label;
+    speed2xBtn.classList.toggle('active', car.state.speedFactor !== 1);
+  }
   if (hud2xBtn) {
-    hud2xBtn.classList.toggle('active', car.state.is2xSpeed);
-    hud2xBtn.textContent = car.state.is2xSpeed ? '⚡ 2x: ON' : '⚡ 2x';
+    hud2xBtn.textContent = `⚡ ${label}`;
+    hud2xBtn.classList.toggle('active', car.state.speedFactor !== 1);
   }
 }
 if (speed2xBtn) {
@@ -772,6 +884,16 @@ function drawMinimap(carPos, heading) {
     minimapCtx.stroke();
   }
 
+  if (modes && selectedMode === 'police' && modes.state === 'running') {
+    const cp = modes.obstacles()[0];
+    if (cp) {
+      minimapCtx.fillStyle = '#ef4444';
+      minimapCtx.beginPath();
+      minimapCtx.arc(toMapX(cp.x), toMapY(cp.z), 5, 0, Math.PI * 2);
+      minimapCtx.fill();
+    }
+  }
+
   minimapCtx.save();
   minimapCtx.translate(cx, cy);
   minimapCtx.rotate(-heading + Math.PI);
@@ -814,9 +936,13 @@ function animate(now) {
     }
   }
 
-  const trafficObstacles = traffic ? traffic.update(dt) : [];
-  const allObstacles = trafficObstacles.length ? [...world.obstacles, ...trafficObstacles] : world.obstacles;
-  const carInfo = car.update(dt, input, env.isDark, allObstacles, world.isBlockedByWater);
+  const trafficObstacles = traffic && isPlaying ? traffic.update(dt, car.mesh.position) : [];
+  const modeObstacles = modes ? modes.obstacles() : [];
+  const allObstacles = [...world.obstacles, ...trafficObstacles, ...modeObstacles];
+  const driveInput = modes && modes.inputLocked
+    ? { up: false, down: false, left: false, right: false, space: false, nitro: false }
+    : input;
+  const carInfo = car.update(dt, driveInput, env.isDark, allObstacles, world.isBlockedByWater);
   if (carInfo.didCollide) audio.playCollision();
   audio.update(carInfo.speedKmh, input.up, carInfo.isBraking, isPlaying, env.currentSeason);
   world.updateWorld(dt, elapsed, carInfo.position);
@@ -837,7 +963,16 @@ function animate(now) {
     }
   }
 
-  if (missions && isPlaying) {
+  if (modes && isPlaying && (selectedMode === 'race' || selectedMode === 'police')) {
+    const modeInfo = modes.update(dt, carInfo.position, carInfo.speedKmh);
+    if (modeInfo) {
+      missionPhaseEl.textContent = modeInfo.badge;
+      missionPhaseEl.classList.toggle('drop', selectedMode === 'police');
+      missionTargetEl.textContent = modeInfo.label;
+      missionDistEl.textContent = modeInfo.dist ? `${modeInfo.dist}m` : '';
+    }
+    if (missions) walletValueEl.textContent = `৳${missions.walletTk}`;
+  } else if (missions && isPlaying) {
     const mInfo = missions.update(carInfo.position, elapsed, dt, (ev) => {
       if (ev === 'picked_up' || ev === 'dropped_off') audio.playCashChime();
     });
