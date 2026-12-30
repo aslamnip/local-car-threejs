@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createAsphaltMaps } from './graphics.js';
 
 export const WORLD_SIZE = 1600;
 const TERRAIN_SEGMENTS = 220;
@@ -338,10 +339,15 @@ export function createWorld(scene) {
   roadGeo.setIndex(roadIndices);
   roadGeo.computeVertexNormals();
 
+  const coastalMaps = createAsphaltMaps('highway');
   const roadMat = new THREE.MeshStandardMaterial({
-    map: createAsphaltTexture(),
-    roughness: 0.72,
-    metalness: 0.1,
+    map: coastalMaps.map,
+    normalMap: coastalMaps.normalMap,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughnessMap: coastalMaps.roughnessMap,
+    roughness: 0.8,
+    metalness: 0.08,
+    envMapIntensity: 0.9,
   });
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.receiveShadow = true;
@@ -695,6 +701,9 @@ export function createWorld(scene) {
   return {
     groundMat,
     roadMat,
+    localRoadMat: roadMat,
+    facadeMats: [],
+    setGraphicsQuality: (quality) => { flowerInst.visible = quality !== 'low'; },
     waterMat,
     foliageMat,
     grassMat,

@@ -111,6 +111,7 @@ const SEASON_PRESETS = {
 };
 
 export function createEnvironment(scene, world, weather, car, renderer) {
+  let graphicsQuality = 'high';
   // Exponential Fog
   const fog = new THREE.FogExp2(0xbde0fe, 0.0014);
   scene.fog = fog;
@@ -150,10 +151,12 @@ export function createEnvironment(scene, world, weather, car, renderer) {
       void main() {
         vec3 dir = normalize(vLocalPos);
         float h = clamp(dir.y, 0.0, 1.0);
-        vec3 col = mix(horizonColor, topColor, pow(h, 0.55));
+        vec3 col = mix(horizonColor, topColor, pow(h, 0.5));
+        col += horizonColor * pow(1.0 - h, 6.0) * 0.35;
         float sunAmt = max(dot(dir, sunDir), 0.0);
-        col += sunColor * pow(sunAmt, 48.0) * 0.65;
-        col += sunColor * pow(sunAmt, 6.0) * 0.14;
+        col += sunColor * pow(sunAmt, 350.0) * 2.4;
+        col += sunColor * pow(sunAmt, 48.0) * 0.7;
+        col += sunColor * pow(sunAmt, 6.0) * 0.16;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -222,10 +225,10 @@ export function createEnvironment(scene, world, weather, car, renderer) {
   // Directional Sun/Moon Light with Shadows following the car
   const sunLight = new THREE.DirectionalLight(0xfff8eb, 2.5);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(1024, 1024);
+  sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 10;
   sunLight.shadow.camera.far = 360;
-  const d = 75;
+  const d = 95;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
@@ -260,8 +263,11 @@ export function createEnvironment(scene, world, weather, car, renderer) {
     hemiLight.groundColor.setHex(t.hemiGround);
     hemiLight.intensity = t.hemiIntensity;
 
-    // World Street Lamps
-    world.bulbMat.emissiveIntensity = t.isDark ? 2.5 : 0;
+    // World Street Lamps + lit house windows at night (bloom picks these up on High)
+    world.bulbMat.emissiveIntensity = t.isDark ? 3.4 : 0;
+    (world.facadeMats || []).forEach((mat) => {
+      mat.emissiveIntensity = t.isDark ? 1.25 : 0;
+    });
 
     // Seasonal Materials & Grip
     world.groundMat.color.setHex(s.groundColor);
@@ -269,9 +275,18 @@ export function createEnvironment(scene, world, weather, car, renderer) {
     world.grassMat.color.setHex(s.grassColor);
     if (world.setSeasonVisuals) world.setSeasonVisuals(currentSeason);
     world.flowerInst.visible = s.showFlowers;
-    world.windUniforms.uWindStrength.value = s.windStrength;
+    world.windUniforms.uWindStrength.value = graphicsQuality === 'low' ? 0 : s.windStrength;
     world.waterMat.color.setHex(s.waterColor);
+    // Wet look: darker + glossy in rain so puddles/lanes streak-reflect lights
+    const wet = currentSeason === 'rainy';
     world.roadMat.roughness = s.roadRoughness;
+    world.roadMat.color.setHex(wet ? 0x8b95a5 : 0xffffff);
+    world.roadMat.envMapIntensity = wet ? 1.6 : 0.9;
+    if (world.localRoadMat && world.localRoadMat !== world.roadMat) {
+      world.localRoadMat.roughness = wet ? 0.3 : 0.9;
+      world.localRoadMat.color.setHex(wet ? 0x8b95a5 : 0xffffff);
+      world.localRoadMat.envMapIntensity = wet ? 1.4 : 0.7;
+    }
     car.state.gripFactor = s.grip;
 
     // Weather Particles
@@ -279,9 +294,16 @@ export function createEnvironment(scene, world, weather, car, renderer) {
 
     // Sun/Moon Disc & Dynamic Sky Reflection Map
     sunDiscMat.color.setHex(t.sunColor);
-    if (envRT) envRT.dispose();
-    envRT = pmremGenerator.fromScene(envScene, 0.04);
-    scene.environment = envRT.texture;
+    if (graphicsQuality === 'low') {
+      // Ekebare low: no PMREM environment reflections at all
+      scene.environment = null;
+      sunLight.castShadow = false;
+    } else {
+      sunLight.castShadow = true;
+      if (envRT) envRT.dispose();
+      envRT = pmremGenerator.fromScene(envScene, 0.04);
+      scene.environment = envRT.texture;
+    }
   }
 
   function setTime(timeName) {
@@ -319,9 +341,15 @@ export function createEnvironment(scene, world, weather, car, renderer) {
 
   applySettings();
 
+  function setGraphicsQuality(quality) {
+    graphicsQuality = quality === 'low' ? 'low' : 'high';
+    applySettings();
+  }
+
   return {
     setTime,
     setSeason,
+    setGraphicsQuality,
     update,
     get isDark() {
       return TIME_PRESETS[currentTime].isDark;

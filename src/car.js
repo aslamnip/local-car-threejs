@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { getDriveSurfaceHeight, getRoadInfo, getRoadPoint, WORLD_SIZE } from './world.js';
+import { createGlowTexture } from './graphics.js';
 
 function createSportsCarBody(bodyMat, glassMat, trimMat) {
   const group = new THREE.Group();
@@ -148,13 +149,14 @@ export function createCar(scene, options = {}) {
   carRoot.add(chassis);
 
   // High-Gloss PBR Clearcoat Automotive Paint
+  // Initial paint: pearl white (garage swatches can still change it)
   const bodyMat = new THREE.MeshPhysicalMaterial({
-    color: 0xff5e1a,
-    metalness: 0.78,
-    roughness: 0.18,
+    color: 0xf4f6f8,
+    metalness: 0.18,
+    roughness: 0.3,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    envMapIntensity: 1.4,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.7,
   });
 
   const trimMat = new THREE.MeshStandardMaterial({
@@ -243,6 +245,39 @@ export function createCar(scene, options = {}) {
   rightBeam.target.position.set(0.7, 0.0, 28);
   chassis.add(rightBeam, rightBeam.target);
 
+  // Headlight/taillight glow sprites (bloom picks these up on High)
+  const glowTex = createGlowTexture();
+  const headGlowMat = new THREE.SpriteMaterial({
+    map: glowTex, color: 0xcfe8ff, transparent: true, opacity: 0,
+    depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const tailGlowMat = new THREE.SpriteMaterial({
+    map: glowTex, color: 0xff2a2a, transparent: true, opacity: 0,
+    depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  [-0.72, 0.72].forEach((x) => {
+    const spr = new THREE.Sprite(headGlowMat);
+    spr.position.set(x, 0.56, 2.32);
+    spr.scale.set(1.5, 0.8, 1);
+    chassis.add(spr);
+  });
+  const tailGlow = new THREE.Sprite(tailGlowMat);
+  tailGlow.position.set(0, 0.74, -2.34);
+  tailGlow.scale.set(2.4, 0.7, 1);
+  chassis.add(tailGlow);
+
+  // Visible headlight cones at night (fake volumetrics, additive)
+  const coneMat = new THREE.MeshBasicMaterial({
+    color: 0xbfd9ff, transparent: true, opacity: 0,
+    depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+  });
+  [-0.7, 0.7].forEach((x) => {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(2.0, 15, 18, 1, true), coneMat);
+    cone.rotation.x = -Math.PI / 2 - 0.045;
+    cone.position.set(x, 0.55, 2.2 + 7.5);
+    chassis.add(cone);
+  });
+
   // 4 Detailed Wheels (Rubber Tire + Alloy Rim + Spokes)
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
   const rimMat = new THREE.MeshStandardMaterial({ color: 0xe4e4e7, metalness: 0.92, roughness: 0.16 });
@@ -290,6 +325,21 @@ export function createCar(scene, options = {}) {
     if (front) frontSteerPivots.push(pivot);
   });
 
+  // Wheel spray in rain (High detail; toggled by graphics quality)
+  const SPRAY = 240;
+  const sprayPos = new Float32Array(SPRAY * 3);
+  const sprayVel = new Float32Array(SPRAY * 3);
+  const sprayGeo = new THREE.BufferGeometry();
+  sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
+  const spray = new THREE.Points(sprayGeo, new THREE.PointsMaterial({
+    color: 0xcfe4f5, size: 0.07, transparent: true, opacity: 0.22, depthWrite: false,
+  }));
+  spray.visible = false;
+  spray.frustumCulled = false;
+  carRoot.add(spray);
+  let sprayQuality = 'high';
+  let isRaining = false;
+
   scene.add(carRoot);
 
   // Soft radial contact shadow directly under the car so tires always feel planted on asphalt
@@ -323,7 +373,7 @@ export function createCar(scene, options = {}) {
   const gltfLoader = new GLTFLoader();
   gltfLoader.setDRACOLoader(dracoLoader);
 
-  let selectedPaintHex = '#ff5e1a';
+  let selectedPaintHex = '#f4f6f8';
   const bmwPaintMaterials = [];
 
   gltfLoader.load(
@@ -375,13 +425,14 @@ export function createCar(scene, options = {}) {
         }
       });
 
-      // Apply user's selected paint swatch if changed before/after load
-      if (selectedPaintHex !== '#f1f5f9') {
-        bmwPaintMaterials.forEach((m) => {
-          m.color.set(selectedPaintHex);
-          m.needsUpdate = true;
-        });
-      }
+      // Apply selected paint (default white) + clearcoat-style gloss to GLB paint
+      bmwPaintMaterials.forEach((m) => {
+        m.color.set(selectedPaintHex);
+        if ('metalness' in m) m.metalness = 0.18; // dielectric clearcoat paint: white must stay white
+        if ('roughness' in m) m.roughness = 0.32;
+        if ('envMapIntensity' in m) m.envMapIntensity = 1.7;
+        m.needsUpdate = true;
+      });
 
       // Hide procedural fallback body, light bars & wheels (keep SpotLights active!)
       bodyMesh.visible = false;
@@ -588,8 +639,34 @@ export function createCar(scene, options = {}) {
     const targetBeam = headlightsOn ? 55 : 0;
     leftBeam.intensity = targetBeam;
     rightBeam.intensity = targetBeam;
-    headlightMat.emissiveIntensity = headlightsOn ? 2.6 : 0.3;
-    taillightMat.emissiveIntensity = isBraking ? 3.5 : headlightsOn ? 1.4 : 0.3;
+    headlightMat.emissiveIntensity = headlightsOn ? 3.4 : 0.3;
+    taillightMat.emissiveIntensity = isBraking ? 4.2 : headlightsOn ? 1.8 : 0.3;
+    headGlowMat.opacity = headlightsOn ? 0.85 : 0;
+    tailGlowMat.opacity = isBraking ? 0.65 : headlightsOn ? 0.32 : 0;
+    coneMat.opacity += ((headlightsOn ? 0.026 : 0) - coneMat.opacity) * Math.min(1, dt * 6);
+
+    // Rain spray kicked up behind the rear wheels at speed
+    const spraying = isRaining && sprayQuality === 'high' && Math.abs(state.speed) > 7;
+    spray.visible = spraying;
+    if (spraying) {
+      for (let i = 0; i < SPRAY; i++) {
+        const j = i * 3;
+        sprayPos[j] += sprayVel[j] * dt;
+        sprayPos[j + 1] += sprayVel[j + 1] * dt;
+        sprayPos[j + 2] += sprayVel[j + 2] * dt;
+        sprayVel[j + 1] -= 9.5 * dt;
+        if (sprayPos[j + 1] < 0.02) {
+          const side = i % 2 === 0 ? -0.95 : 0.95;
+          sprayPos[j] = side + (Math.random() - 0.5) * 0.3;
+          sprayPos[j + 1] = 0.12;
+          sprayPos[j + 2] = -1.55;
+          sprayVel[j] = (Math.random() - 0.5) * 1.6;
+          sprayVel[j + 1] = 1.2 + Math.random() * 2.2;
+          sprayVel[j + 2] = -Math.abs(state.speed) * (0.22 + Math.random() * 0.2);
+        }
+      }
+      sprayGeo.attributes.position.needsUpdate = true;
+    }
 
     if (!isFlatWorld) {
       const { dist } = getRoadInfo(state.x, state.z);
@@ -615,5 +692,7 @@ export function createCar(scene, options = {}) {
     update,
     resetPosition,
     setPaintColor,
+    setGraphicsQuality: (quality) => { sprayQuality = quality; },
+    setRaining: (raining) => { isRaining = Boolean(raining); },
   };
 }

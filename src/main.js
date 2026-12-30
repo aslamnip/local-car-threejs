@@ -7,9 +7,18 @@ import { createEnvironment } from './environment.js';
 import { createAudio } from './audio.js';
 import { createMissionManager } from './missions.js';
 import { createTraffic } from './traffic.js';
+import { createPostFX } from './graphics.js';
 
 const params = new URLSearchParams(window.location.search);
 const mapMode = params.get('map') === 'coastal' ? 'coastal' : 'osm';
+
+// Graphics: ONLY Low / High. Low ekebare low, High ekebare high, no Medium.
+// Saved 'medium' (older builds) migrates to High; ?graphics=low|high overrides.
+const GRAPHICS_KEY = 'hd3d_graphics';
+let graphicsQuality = params.get('graphics') || localStorage.getItem(GRAPHICS_KEY) || 'high';
+if (graphicsQuality !== 'low') graphicsQuality = 'high';
+localStorage.setItem(GRAPHICS_KEY, graphicsQuality);
+let postFX = null;
 
 const canvas = document.getElementById('game-canvas');
 const startOverlay = document.getElementById('start-overlay');
@@ -35,15 +44,15 @@ const touchControls = document.getElementById('touch-controls');
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: true,
-  powerPreference: 'high-performance',
+  antialias: graphicsQuality === 'high',
+  powerPreference: graphicsQuality === 'high' ? 'high-performance' : 'low-power',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setPixelRatio(graphicsQuality === 'low' ? 1 : Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = graphicsQuality === 'high';
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = graphicsQuality === 'high' ? 1.12 : 1.04;
 
 const scene = new THREE.Scene();
 
@@ -80,6 +89,17 @@ const env = createEnvironment(scene, world, weather, car, renderer);
 const audio = createAudio();
 const missions = mapMode === 'osm' ? createMissionManager(scene, world.landmarks, world.roadSegments) : null;
 const traffic = mapMode === 'osm' ? createTraffic(scene, world.trunkPaths) : null;
+if (world.setGraphicsQuality) world.setGraphicsQuality(graphicsQuality, world.spawnPoint);
+env.setGraphicsQuality(graphicsQuality);
+weather.setGraphicsQuality(graphicsQuality);
+car.setGraphicsQuality(graphicsQuality);
+createPostFX(renderer, scene, camera).then((fx) => {
+  postFX = fx;
+  if (postFX) {
+    postFX.setSize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
+  }
+  window.__gfx = { quality: graphicsQuality, bloom: Boolean(postFX) && graphicsQuality === 'high', renderer };
+});
 
 setLoadProgress(92, 'Starting Engine & Shaders...');
 renderer.render(scene, camera);
@@ -339,19 +359,31 @@ const lightsBtn = document.getElementById('lights-btn');
 const dynamicBtn = document.getElementById('dynamic-btn');
 const graphicsBtn = document.getElementById('graphics-btn');
 
-// Graphics Quality: High by default; user can switch to Low for 3-4GB RAM phones
-const GRAPHICS_KEY = 'hd3d_graphics';
-let graphicsQuality = localStorage.getItem(GRAPHICS_KEY) || 'high';
-
+// Graphics Quality toggle: Low <-> High only (no Medium)
 function applyGraphicsQuality() {
   const isLow = graphicsQuality === 'low';
-  renderer.setPixelRatio(isLow ? 1 : Math.min(window.devicePixelRatio, 1.5));
+  renderer.setPixelRatio(isLow ? 1 : Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = !isLow;
-  // Keep camera.far at 3000 so the sky dome never clips into a circle on Low graphics
+  renderer.toneMappingExposure = isLow ? 1.04 : 1.12;
+  scene.traverse((obj) => {
+    if (obj.isMesh) {
+      if (obj.userData.castShadowOrig === undefined) obj.userData.castShadowOrig = obj.castShadow;
+      obj.castShadow = isLow ? false : obj.userData.castShadowOrig;
+    }
+    const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
+    mats.forEach((mat) => { mat.needsUpdate = true; });
+  });
+  if (world.setGraphicsQuality) world.setGraphicsQuality(graphicsQuality, car.mesh.position);
+  env.setGraphicsQuality(graphicsQuality);
+  weather.setGraphicsQuality(graphicsQuality);
+  car.setGraphicsQuality(graphicsQuality);
+  if (postFX) postFX.setSize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
   if (graphicsBtn) {
     graphicsBtn.textContent = isLow ? 'Graphics: Low' : 'Graphics: High';
     graphicsBtn.classList.toggle('active', isLow);
   }
+  window.__gfx = { quality: graphicsQuality, bloom: Boolean(postFX) && !isLow, renderer };
 }
 applyGraphicsQuality();
 
@@ -580,6 +612,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (postFX) postFX.setSize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
 });
 
 let isPaused = document.hidden;
@@ -817,12 +850,25 @@ function animate(now) {
     }
     walletValueEl.textContent = `৳${mInfo.walletTk}`;
   }
+  // Speed feel: FOV widens with speed (stronger on High), vignette deepens
+  const speedT = Math.min(1, carInfo.speedKmh / 180);
+  const targetFov = 62 + speedT * (graphicsQuality === 'high' ? 11 : 6);
+  if (Math.abs(camera.fov - targetFov) > 0.05) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 3.5);
+    camera.updateProjectionMatrix();
+  }
+  car.setRaining(env.currentSeason === 'rainy');
+  if (postFX && graphicsQuality === 'high') {
+    postFX.setBloom(env.isDark ? 0.7 : env.currentSeason === 'rainy' ? 0.6 : 0.42);
+    postFX.setVignette(0.4 + speedT * 0.25);
+  }
   drawMinimap(carInfo.position, carInfo.heading);
   speedValueEl.textContent = carInfo.speedKmh;
   fuelValueEl.textContent = `⛽${carInfo.fuel}%`;
   fuelValueEl.style.color = carInfo.fuel <= 15 ? '#f87171' : '#f8fafc';
 
-  renderer.render(scene, camera);
+  if (postFX && graphicsQuality === 'high') postFX.render();
+  else renderer.render(scene, camera);
 }
 
 requestAnimationFrame(animate);

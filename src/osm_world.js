@@ -1,4 +1,13 @@
 import * as THREE from 'three';
+import { createAsphaltMaps, createFacadeMaps } from './graphics.js';
+
+// Facade materials registry so environment can light windows at night
+const facadeMaterials = [];
+function facadeMaterial(color, floors, roughness=0.8){
+  const maps=createFacadeMaps(floors);
+  const mat=new THREE.MeshStandardMaterial({color,map:maps.map,normalMap:maps.normalMap,normalScale:new THREE.Vector2(0.6,0.6),emissive:0xffb45c,emissiveMap:maps.emissiveMap,emissiveIntensity:0,roughness,envMapIntensity:0.35});
+  facadeMaterials.push(mat); return mat;
+}
 
 const ORIGIN_LAT = 22.5057577;
 const ORIGIN_LON = 90.3366172;
@@ -503,7 +512,9 @@ function buildSimpleHouse(x, z, opts, obstacles) {
   const h = hut ? 2.5 : floors === 2 ? 6.8 : 3.6;
   const wall = new THREE.Mesh(
     new THREE.BoxGeometry(hw, h, hd),
-    new THREE.MeshStandardMaterial({ color: hut ? 0xd97706 : wallColor, roughness: hut ? 0.92 : 0.78 })
+    hut
+      ? new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.92 })
+      : facadeMaterial(wallColor, floors, 0.78)
   );
   wall.position.y = h * 0.5;
   wall.castShadow = true;
@@ -541,7 +552,7 @@ function buildLandmarkStructure(item, obstacles) {
 
     const wall = new THREE.Mesh(
       new THREE.BoxGeometry(width, height, 10.5),
-      new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.72 })
+      facadeMaterial(wallColor, isThreeStory || isTwoStory ? 2 : 1, 0.72)
     );
     wall.position.set(0, height * 0.5, -5);
     wall.castShadow = true;
@@ -678,7 +689,7 @@ function buildLandmarkStructure(item, obstacles) {
   } else if (item.type === 'shop') {
     const wall = new THREE.Mesh(
       new THREE.BoxGeometry(11, 3.8, 7),
-      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85 })
+      facadeMaterial(0xf5c98a, 1, 0.85)
     );
     wall.position.y = 1.9;
     wall.castShadow = true;
@@ -919,7 +930,7 @@ function buildLandmarkStructure(item, obstacles) {
     // Long 2-story Bakerganj Pouro Super Market (Image 3 style)
     const wall = new THREE.Mesh(
       new THREE.BoxGeometry(14, 7.4, 42),
-      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.72 })
+      facadeMaterial(0xfef3c7, 2, 0.72)
     );
     wall.position.y = 3.7;
     wall.castShadow = true;
@@ -1337,15 +1348,25 @@ export async function createOsmWorld(scene) {
   groundMesh.receiveShadow = true;
   worldGroup.add(groundMesh);
 
+  const highwayMaps = createAsphaltMaps('highway');
   const roadMat = new THREE.MeshStandardMaterial({
-    map: createHighwayTexture(),
-    roughness: 0.72,
-    metalness: 0.1,
+    map: highwayMaps.map,
+    normalMap: highwayMaps.normalMap,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughnessMap: highwayMaps.roughnessMap,
+    roughness: 0.8,
+    metalness: 0.08,
+    envMapIntensity: 0.9,
   });
+  const localMaps = createAsphaltMaps('local');
   const localRoadMat = new THREE.MeshStandardMaterial({
-    map: createLocalRoadTexture(),
-    roughness: 0.85,
-    metalness: 0.05,
+    map: localMaps.map,
+    normalMap: localMaps.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: localMaps.roughnessMap,
+    roughness: 0.9,
+    metalness: 0.04,
+    envMapIntensity: 0.7,
   });
   const waterMat = new THREE.MeshPhysicalMaterial({
     color: 0x0284c7,
@@ -1761,7 +1782,7 @@ export async function createOsmWorld(scene) {
     { type: 'roadsign', label: 'দুমকি', x: 5277, z: 5020, color: '#facc15' },
     { type: 'shop', label: 'পুরাতন লঞ্চ ঘাট, বাকেরগঞ্জ', x: 219, z: -4096, color: '#0ea5e9' },
     { type: 'mosque', label: 'বাকেরগঞ্জ উপজেলা জামে মসজিদ', x: 966, z: -3586, color: '#10b981' },
-    { type: 'supermarket', label: 'বাকেরগঞ্জ সিটি সুপার মার্কেট', x: 236, z: -3057, color: '#3b82f6' },
+    // Bakerganj City Super Market duplicate removed: footprint sat ON the tertiary road centreline (0.2m); Pouro Super Market (214,-3120) kept.
     { type: 'madrasa', label: 'লেবুখালী দাখিল মাদ্রাসা', x: 1693, z: 5023, color: '#10b981' },
     // দাদুর হাট bazar (22.485363, 90.342732 -> x629, z2255), east of highway
     { type: 'supermarket', label: 'দাদুর হাট বাজার', x: 640, z: 2255, color: '#f97316' },
@@ -2060,11 +2081,7 @@ export async function createOsmWorld(scene) {
     const roofDummy = new THREE.Object3D();
     [[oneStorey, 1, 0.78], [twoStorey, 2, 1.55]].forEach(([list, floors, hScale]) => {
       if (!list.length) return;
-      const wallMat = new THREE.MeshStandardMaterial({
-        color: 0xe8e2d4,
-        map: createFacadeTexture(floors),
-        roughness: 0.82,
-      });
+      const wallMat = facadeMaterial(0xe8e2d4, floors, 0.82);
       const wallInst = new THREE.InstancedMesh(bWallGeo, wallMat, list.length);
       const roofInst = new THREE.InstancedMesh(bRoofGeo, bRoofMat, list.length);
       wallInst.castShadow = true;
@@ -2829,8 +2846,8 @@ export async function createOsmWorld(scene) {
     const cantGroup = new THREE.Group();
     cantGroup.position.set(-260, 0, 3650);
     cantGroup.userData.viewDist = 1700;
-    const facade2 = new THREE.MeshStandardMaterial({ map: createFacadeTexture(2), roughness: 0.75 });
-    const facade1 = new THREE.MeshStandardMaterial({ map: createFacadeTexture(1), roughness: 0.75 });
+    const facade2 = facadeMaterial(0xffffff, 2, 0.75);
+    const facade1 = facadeMaterial(0xffffff, 1, 0.75);
     const roofMats = [0x9f1239, 0x065f46, 0x334155, 0x92400e].map(
       (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 })
     );
@@ -3087,6 +3104,7 @@ export async function createOsmWorld(scene) {
   chunkGroups.forEach((g) => {
     chunkEntries.push({ obj: g, cx: g.userData.cx ?? g.position.x, cz: g.userData.cz ?? g.position.z, viewDist: g.userData.viewDist || 950 });
   });
+  let qualityViewScale = 1.15;
   let lastChunkX = Infinity;
   let lastChunkZ = Infinity;
   let visibleChunks = 0;
@@ -3097,7 +3115,7 @@ export async function createOsmWorld(scene) {
     visibleChunks = 0;
     chunkEntries.forEach((e) => {
       const d = Math.hypot(e.cx - carX, e.cz - carZ);
-      e.obj.visible = d < e.viewDist + CHUNK_CELL * 0.72;
+      e.obj.visible = d < e.viewDist * qualityViewScale + CHUNK_CELL * 0.72;
       if (e.obj.visible) visibleChunks++;
     });
   }
@@ -3115,6 +3133,17 @@ export async function createOsmWorld(scene) {
       baseColors.forEach((c, i) => chunk.setColorAt(i, winter ? snow : c));
       if (chunk.instanceColor) chunk.instanceColor.needsUpdate = true;
     });
+  }
+
+  // Low = ekebare low (short view distance, no flowers/clouds detail);
+  // High = ekebare high (long view distance, everything on).
+  function setGraphicsQuality(quality, carPos) {
+    const low = quality === 'low';
+    qualityViewScale = low ? 0.5 : 1.15;
+    flowerInst.visible = !low;
+    cloudInst.visible = !low;
+    windUniforms.uWindStrength.value = low ? 0 : windUniforms.uWindStrength.value;
+    if (carPos) updateChunks(carPos.x, carPos.z, true);
   }
 
   function updateWorld(dt, elapsed, carPos) {
@@ -3150,6 +3179,8 @@ export async function createOsmWorld(scene) {
   return {
     groundMat,
     roadMat,
+    localRoadMat,
+    facadeMats: facadeMaterials,
     waterMat,
     foliageMat,
     grassMat,
@@ -3167,6 +3198,7 @@ export async function createOsmWorld(scene) {
     landmarks: [...landmarks, ...houses.filter((h) => h.markerColor).map((h) => ({ x: h.x, z: h.z, color: h.markerColor }))],
     updateWorld,
     setSeasonVisuals,
+    setGraphicsQuality,
     chunkStats: () => ({ entries: chunkEntries.length, visible: visibleChunks }),
   };
 }
