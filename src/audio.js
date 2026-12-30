@@ -208,7 +208,7 @@ export function createAudio() {
     osc.stop(now + 0.24);
   }
 
-  // Police two-tone siren (WebAudio): triangle osc swept 650<->950Hz by a
+  // Police two-tone siren (WebAudio): fast police hi-lo swept 700<->1200Hz at 2.8Hz (not slow ambulance wail) by a
   // square LFO. Moderate volume, respects mute, explicit start/stop.
   function startSiren() {
     init();
@@ -216,12 +216,12 @@ export function createAudio() {
     sirenOn = true;
     sirenOsc = ctx.createOscillator();
     sirenOsc.type = 'triangle';
-    sirenOsc.frequency.value = 800;
+    sirenOsc.frequency.value = 950;
     sirenLfo = ctx.createOscillator();
     sirenLfo.type = 'square';
-    sirenLfo.frequency.value = 0.7;
+    sirenLfo.frequency.value = 2.8;
     const lfoGain = ctx.createGain();
-    lfoGain.gain.value = 150;
+    lfoGain.gain.value = 250;
     sirenLfo.connect(lfoGain);
     lfoGain.connect(sirenOsc.frequency);
     sirenGain = ctx.createGain();
