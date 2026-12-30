@@ -78,14 +78,16 @@ function setLoadProgress(pct, text) {
 
 setLoadProgress(28, 'Loading Local Map & Roads...');
 
-// Build selected World (Real OSM Area vs Coastal Hills), Car, Weather & Environment
-const world = mapMode === 'osm' ? await createOsmWorld(scene) : createWorld(scene);
-setLoadProgress(68, 'Preparing BMW i8 & 3D World...');
+// Create the player car FIRST: its procedural body is visible/drivable
+// immediately and the GLB model starts loading in parallel with the
+// (heavy) world build, instead of only after the world is done — that
+// ordering was why the own car appeared very late.
+const car = createCar(scene, mapMode === 'osm' ? { flatWorld: true } : {});
 
-const car = createCar(
-  scene,
-  mapMode === 'osm' ? { flatWorld: true, spawnPoint: world.spawnPoint } : {}
-);
+// Build selected World (Real OSM Area vs Coastal Hills), Weather & Environment
+const world = mapMode === 'osm' ? await createOsmWorld(scene) : createWorld(scene);
+if (mapMode === 'osm') car.setSpawnPoint(world.spawnPoint);
+setLoadProgress(68, 'Preparing BMW i8 & 3D World...');
 const weather = createWeather(scene);
 const env = createEnvironment(scene, world, weather, car, renderer);
 const audio = createAudio();
@@ -99,6 +101,7 @@ const modes = mapMode === 'osm'
       onFinish: (result) => showResult(result),
     })
   : null;
+window.__game = { car, modes, world };
 if (world.setGraphicsQuality) world.setGraphicsQuality(graphicsQuality, world.spawnPoint);
 env.setGraphicsQuality(graphicsQuality);
 weather.setGraphicsQuality(graphicsQuality);

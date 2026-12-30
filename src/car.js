@@ -143,7 +143,7 @@ function createSportsCarBody(bodyMat, glassMat, trimMat) {
 
 export function createCar(scene, options = {}) {
   const isFlatWorld = Boolean(options.flatWorld);
-  const customSpawn = options.spawnPoint || null;
+  let customSpawn = options.spawnPoint || null;
   const carRoot = new THREE.Group();
   const chassis = new THREE.Group();
   carRoot.add(chassis);
@@ -375,6 +375,10 @@ export function createCar(scene, options = {}) {
 
   let selectedPaintHex = '#f4f6f8';
   const bmwPaintMaterials = [];
+  // Procedural car above is the instant placeholder: visible and drivable
+  // from the first frame; the GLB swaps in whenever it arrives.
+  let modelReady = false;
+  bodyMesh.visible = true;
 
   gltfLoader.load(
     './src/bmw_i8.glb',
@@ -450,6 +454,7 @@ export function createCar(scene, options = {}) {
       });
 
       chassis.add(model);
+      modelReady = true;
     },
     undefined,
     (err) => {
@@ -708,6 +713,10 @@ export function createCar(scene, options = {}) {
     teleport,
     setPaintColor,
     getPaintColor: () => selectedPaintHex,
+    // Car is created before the world (so the GLB loads in parallel);
+    // the world hands over its spawn point once built.
+    setSpawnPoint: (spawn) => { customSpawn = spawn; resetPosition(); },
+    isModelReady: () => modelReady,
     setGraphicsQuality: (quality) => { sprayQuality = quality; },
     setRaining: (raining) => { isRaining = Boolean(raining); },
   };

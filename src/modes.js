@@ -150,7 +150,7 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     racers.forEach((r, i) => {
       r.dist = raceStartDist - i * 9 - 4;
       r.lane = lanes[i];
-      r.baseSpeed = 24.5 + i * 1.6; // ~88-100 KM/H, fair vs 140 cap
+      r.baseSpeed = 33 + i * 1.5; // ~119-130 KM/H vs player 140 cap (1x)
       r.speed = 0;
       r.finished = false;
       r.mesh.visible = true;
@@ -240,11 +240,18 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     playerProgress = trunk.nearestDist(playerPos.x, playerPos.z);
     racers.forEach((r) => {
       if (r.finished) return;
-      // Mild rubber-banding keeps it fair/exciting without cheating.
+      // Rubber-banding: AI eases off when far ahead, pushes when behind,
+      // so the race stays close but beatable at the player's 140 cap.
       const gap = playerProgress - r.dist; // >0 player behind
-      const rubber = THREE.MathUtils.clamp(gap * 0.004, -2.2, 2.6);
-      const target = r.baseSpeed + rubber;
-      r.speed += THREE.MathUtils.clamp(target - r.speed, -14 * dt, 9 * dt);
+      const rubber = THREE.MathUtils.clamp(gap * 0.012, -4.5, 3.5);
+      // Corner slowing: look ahead on the trunk path, brake for bends
+      // (reasonable, not crawling — floor is ~86 KM/H).
+      const here = trunk.sample(r.dist);
+      const aheadPt = trunk.sample(Math.max(raceFinishDist, r.dist - 90));
+      const bend = Math.abs(here.dirX * aheadPt.dirZ - here.dirZ * aheadPt.dirX);
+      const cornerCap = THREE.MathUtils.clamp(38 - bend * 55, 24, 38);
+      const target = Math.min(r.baseSpeed + rubber, cornerCap);
+      r.speed += THREE.MathUtils.clamp(target - r.speed, -18 * dt, 13 * dt);
       r.dist -= r.speed * dt;
       if (r.dist <= raceFinishDist) {
         r.dist = raceFinishDist;
@@ -411,5 +418,6 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     get state() { return state; },
     get inputLocked() { return state === 'countdown'; },
     get result() { return result; },
+    get racers() { return racers; },
   };
 }
