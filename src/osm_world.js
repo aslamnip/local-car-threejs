@@ -3146,9 +3146,14 @@ export async function createOsmWorld(scene) {
     if (carPos) updateChunks(carPos.x, carPos.z, true);
   }
 
+  let lastCloudLayout = -1;
   function updateWorld(dt, elapsed, carPos) {
     windUniforms.uTime.value = elapsed;
-    layoutClouds(elapsed);
+    // Clouds drift slowly: relayout ~8x/s, not every frame (matrix upload).
+    if (elapsed - lastCloudLayout > 0.12) {
+      lastCloudLayout = elapsed;
+      layoutClouds(elapsed);
+    }
     if (carPos) updateChunks(carPos.x, carPos.z);
     peopleList.forEach((p) => {
       // Walk strictly PARALLEL to the road shoulder

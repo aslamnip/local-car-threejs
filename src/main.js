@@ -872,9 +872,12 @@ function drawMinimap(carPos, heading) {
   const toMapX = (wx) => cx + (wx - carPos.x) * scale;
   const toMapY = (wz) => cy + (wz - carPos.z) * scale;
 
+  const viewR = Math.max(w, h) / scale / 2 + 80;
+  const inView = (x, z) => Math.abs(x - carPos.x) < viewR && Math.abs(z - carPos.z) < viewR;
   minimapCtx.strokeStyle = '#38bdf8';
   minimapCtx.lineWidth = 4;
   world.minimapRivers.forEach((pts) => {
+    if (!pts.some((p) => inView(p.x, p.z))) return;
     minimapCtx.beginPath();
     pts.forEach((p, idx) => {
       if (idx === 0) minimapCtx.moveTo(toMapX(p.x), toMapY(p.z));
@@ -896,6 +899,7 @@ function drawMinimap(carPos, heading) {
   }
 
   world.minimapRoads.forEach(({ pts, isTrunk }) => {
+    if (!pts.some((p) => inView(p.x, p.z))) return;
     minimapCtx.strokeStyle = isTrunk ? '#fbbf24' : '#cbd5e1';
     minimapCtx.lineWidth = isTrunk ? 2.5 : 1.3;
     minimapCtx.beginPath();
@@ -908,6 +912,7 @@ function drawMinimap(carPos, heading) {
 
   if (world.landmarks) {
     world.landmarks.forEach((lm) => {
+      if (!inView(lm.x, lm.z)) return;
       minimapCtx.fillStyle = lm.color || '#ffffff';
       minimapCtx.beginPath();
       minimapCtx.arc(toMapX(lm.x), toMapY(lm.z), 2.8, 0, Math.PI * 2);
@@ -988,6 +993,11 @@ function drawMinimap(carPos, heading) {
 
 let lastTime = performance.now();
 let elapsed = 0;
+let lastMinimapAt = -1;
+let nearPlaceCache = { name: '', x: Infinity, z: Infinity, at: -1 };
+function setText(el, txt) {
+  if (el && el.textContent !== txt) el.textContent = txt;
+}
 
 function animate(now) {
   if (isPaused) return;
@@ -1044,27 +1054,35 @@ function animate(now) {
   if (modes && isPlaying && (selectedMode === 'race' || selectedMode === 'police')) {
     const modeInfo = modes.update(dt, carInfo.position, carInfo.speedKmh);
     if (modeInfo) {
-      missionPhaseEl.textContent = modeInfo.badge;
+      setText(missionPhaseEl, modeInfo.badge);
       missionPhaseEl.classList.toggle('drop', selectedMode === 'police');
       if (selectedMode === 'police' && modeInfo.targetX !== undefined) {
-        // Nearest named place to the criminal, like Taxi location names.
-        let nearName = '';
-        let nearD = Infinity;
-        (world.landmarks || []).forEach((lm) => {
-          if (!lm.label) return;
-          const d = Math.hypot(lm.x - modeInfo.targetX, lm.z - modeInfo.targetZ);
-          if (d < nearD) { nearD = d; nearName = lm.missionName || lm.label; }
-        });
+        // Nearest named place, cached: recompute only when criminal moved
+        // >25m or 0.5s passed (was a full landmark scan every frame).
+        if (
+          Math.hypot(modeInfo.targetX - nearPlaceCache.x, modeInfo.targetZ - nearPlaceCache.z) > 25 ||
+          elapsed - nearPlaceCache.at > 0.5
+        ) {
+          let nearName = '';
+          let nearD = Infinity;
+          (world.landmarks || []).forEach((lm) => {
+            if (!lm.label) return;
+            const d = Math.hypot(lm.x - modeInfo.targetX, lm.z - modeInfo.targetZ);
+            if (d < nearD) { nearD = d; nearName = lm.missionName || lm.label; }
+          });
+          nearPlaceCache = { name: nearName, x: modeInfo.targetX, z: modeInfo.targetZ, at: elapsed };
+        }
+        const nearName = nearPlaceCache.name;
         missionTargetEl.textContent = nearName
           ? `অপরাধী: ${nearName}-এর কাছে • ${modeInfo.label}`
           : `অপরাধী • ${modeInfo.label}`;
       } else {
         missionTargetEl.textContent = modeInfo.label;
       }
-      missionDistEl.textContent = modeInfo.dist ? `${modeInfo.dist}m` : '';
+      setText(missionDistEl, modeInfo.dist ? `${modeInfo.dist}m` : '');
     }
     updateCriminalArrow(carInfo.position);
-    if (missions) walletValueEl.textContent = `৳${missions.walletTk}`;
+    if (missions) setText(walletValueEl, `৳${missions.walletTk}`);
   } else if (missions && isPlaying) {
     const mInfo = missions.update(carInfo.position, elapsed, dt, (ev) => {
       if (ev === 'picked_up' || ev === 'dropped_off') audio.playCashChime();
@@ -1076,7 +1094,7 @@ function animate(now) {
       missionTargetEl.textContent = mInfo.targetLabel;
       missionDistEl.textContent = `${mInfo.distanceM}m`;
     }
-    walletValueEl.textContent = `৳${mInfo.walletTk}`;
+    setText(walletValueEl, `৳${mInfo.walletTk}`);
   }
   // Speed feel: FOV widens with speed (stronger on High), vignette deepens
   const speedT = Math.min(1, carInfo.speedKmh / 180);
@@ -1090,9 +1108,12 @@ function animate(now) {
     postFX.setBloom(env.isDark ? 0.7 : env.currentSeason === 'rainy' ? 0.6 : 0.42);
     postFX.setVignette(0.4 + speedT * 0.25);
   }
-  drawMinimap(carInfo.position, carInfo.heading);
-  speedValueEl.textContent = carInfo.speedKmh;
-  fuelValueEl.textContent = `⛽${carInfo.fuel}%`;
+  if (elapsed - lastMinimapAt > 0.09) {
+    lastMinimapAt = elapsed;
+    drawMinimap(carInfo.position, carInfo.heading);
+  }
+  setText(speedValueEl, String(carInfo.speedKmh));
+  setText(fuelValueEl, `⛽${carInfo.fuel}%`);
   fuelValueEl.style.color = carInfo.fuel <= 15 ? '#f87171' : '#f8fafc';
 
   if (postFX && graphicsQuality === 'high') postFX.render();

@@ -120,21 +120,47 @@ function buildRoadGraph(roadSegments) {
     const n = nodes.length;
     const dist = new Float64Array(n).fill(Infinity);
     const prev = new Int32Array(n).fill(-1);
-    const visited = new Uint8Array(n);
+    const done = new Uint8Array(n);
     dist[startIdx] = 0;
-
-    for (let iter = 0; iter < n; iter++) {
-      let u = -1;
-      let bestD = Infinity;
-      for (let i = 0; i < n; i++) {
-        if (!visited[i] && dist[i] < bestD) {
-          bestD = dist[i];
-          u = i;
+    // A* with a real binary heap (was O(n^2) scan every 0.8s = 1s hitch).
+    const ex = nodes[endIdx].x;
+    const ez = nodes[endIdx].z;
+    const heur = (i) => Math.hypot(nodes[i].x - ex, nodes[i].z - ez);
+    const heapD = [heur(startIdx)];
+    const heapI = [startIdx];
+    const push = (d, i) => {
+      heapD.push(d); heapI.push(i);
+      let c = heapD.length - 1;
+      while (c > 0) {
+        const par = (c - 1) >> 1;
+        if (heapD[par] <= heapD[c]) break;
+        [heapD[par], heapD[c]] = [heapD[c], heapD[par]];
+        [heapI[par], heapI[c]] = [heapI[c], heapI[par]];
+        c = par;
+      }
+    };
+    while (heapD.length) {
+      const topD = heapD[0];
+      const u = heapI[0];
+      const lastD = heapD.pop();
+      const lastI = heapI.pop();
+      if (heapD.length) {
+        heapD[0] = lastD; heapI[0] = lastI;
+        let c = 0;
+        for (;;) {
+          const l = c * 2 + 1; const r = l + 1;
+          let m = c;
+          if (l < heapD.length && heapD[l] < heapD[m]) m = l;
+          if (r < heapD.length && heapD[r] < heapD[m]) m = r;
+          if (m === c) break;
+          [heapD[m], heapD[c]] = [heapD[c], heapD[m]];
+          [heapI[m], heapI[c]] = [heapI[c], heapI[m]];
+          c = m;
         }
       }
-      if (u === -1 || u === endIdx) break;
-      visited[u] = 1;
-
+      if (done[u]) continue;
+      done[u] = 1;
+      if (u === endIdx) break;
       const edges = adj[u];
       for (let j = 0; j < edges.length; j++) {
         const e = edges[j];
@@ -142,10 +168,10 @@ function buildRoadGraph(roadSegments) {
         if (alt < dist[e.to]) {
           dist[e.to] = alt;
           prev[e.to] = u;
+          push(alt + heur(e.to), e.to);
         }
       }
     }
-
     if (prev[endIdx] === -1) return [{ x: endX, z: endZ }];
     const path = [];
     let curr = endIdx;
@@ -165,6 +191,9 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
   const roadGraph = buildRoadGraph(roadSegments);
   let activeRoute = [];
   let lastRouteUpdate = -10;
+  let lastRouteX = Infinity;
+  let lastRouteZ = Infinity;
+  let lastRouteTarget = null;
   // Pick-up/drop points MUST lie on a road: every stop is snapped onto the
   // nearest road segment centreline; landmarks with no road are excluded.
   const stops = landmarks
@@ -323,9 +352,18 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
       passengerGroup.position.y = Math.abs(Math.sin(elapsed * 5)) * 0.22;
     }
 
-    // Recompute shortest road route for minimap display
-    if (elapsed - lastRouteUpdate > 0.8 || activeRoute.length === 0) {
+    // Recompute route only when target changes, car moved >55m since last
+    // route, or every 5s — not on a fixed ~1s timer (that caused the hitch).
+    if (
+      activeRoute.length === 0 ||
+      target !== lastRouteTarget ||
+      Math.hypot(carPos.x - lastRouteX, carPos.z - lastRouteZ) > 55 ||
+      elapsed - lastRouteUpdate > 5
+    ) {
       lastRouteUpdate = elapsed;
+      lastRouteX = carPos.x;
+      lastRouteZ = carPos.z;
+      lastRouteTarget = target;
       activeRoute = roadGraph.shortestPath(carPos.x, carPos.z, target.x, target.z);
     }
 

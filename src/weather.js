@@ -4,6 +4,9 @@ export function createWeather(scene) {
   const MAX_PARTICLES = 2600;
   let particleCount = MAX_PARTICLES;
   const positions = new Float32Array(MAX_PARTICLES * 3);
+  // Per-particle fall speed / sway phase so flakes never move as one sheet
+  const speedMul = new Float32Array(MAX_PARTICLES);
+  const phase = new Float32Array(MAX_PARTICLES);
   const area = 95;
   const height = 45;
 
@@ -11,6 +14,8 @@ export function createWeather(scene) {
     positions[i * 3] = (Math.random() - 0.5) * area;
     positions[i * 3 + 1] = Math.random() * height;
     positions[i * 3 + 2] = (Math.random() - 0.5) * area;
+    speedMul[i] = 0.65 + Math.random() * 0.7;
+    phase[i] = Math.random() * Math.PI * 2;
   }
 
   const geo = new THREE.BufferGeometry();
@@ -71,18 +76,31 @@ export function createWeather(scene) {
     const attr = geo.attributes.position;
     const arr = attr.array;
 
-    const fallSpeed = mode === 'rain' ? 42 : 5.2;
-    const driftX = mode === 'rain' ? -3.5 : Math.sin(elapsed * 0.8) * 1.4;
+    const baseFall = mode === 'rain' ? 42 : 5.2;
+    const windX = mode === 'rain' ? -3.5 : Math.sin(elapsed * 0.8) * 1.4;
+    const half = area / 2;
 
     for (let i = 0; i < particleCount; i++) {
       const idx = i * 3;
-      arr[idx] += driftX * dt;
-      arr[idx + 1] -= fallSpeed * dt;
+      // Each flake: own speed + own sway phase => continuous random fall,
+      // never synchronized rows/sheets.
+      const sway = mode === 'rain' ? 0 : Math.sin(elapsed * 1.7 + phase[i]) * 1.1;
+      arr[idx] += (windX + sway) * dt;
+      arr[idx + 2] += (mode === 'rain' ? 0 : Math.cos(elapsed * 1.3 + phase[i]) * 0.7) * dt;
+      arr[idx + 1] -= baseFall * speedMul[i] * dt;
+      if (arr[idx] > half) arr[idx] -= area;
+      else if (arr[idx] < -half) arr[idx] += area;
+      if (arr[idx + 2] > half) arr[idx + 2] -= area;
+      else if (arr[idx + 2] < -half) arr[idx + 2] += area;
 
       if (arr[idx + 1] < 0) {
-        arr[idx + 1] = height;
+        // Staggered respawn ABOVE the ceiling at random heights, so flakes
+        // re-enter continuously instead of in one row at the same height.
+        arr[idx + 1] = height + Math.random() * 14;
         arr[idx] = (Math.random() - 0.5) * area;
         arr[idx + 2] = (Math.random() - 0.5) * area;
+        speedMul[i] = 0.65 + Math.random() * 0.7;
+        phase[i] = Math.random() * Math.PI * 2;
       }
     }
     attr.needsUpdate = true;

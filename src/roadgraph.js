@@ -137,21 +137,50 @@ export function buildRoadGraph(roadSegments = [], trunkPaths = []) {
     const prev = new Int32Array(n).fill(-1);
     const done = new Uint8Array(n);
     dist[start] = 0;
-    const heap = [[0, start]];
-    while (heap.length) {
-      // pop min
-      let mi = 0;
-      for (let i = 1; i < heap.length; i++) if (heap[i][0] < heap[mi][0]) mi = i;
-      const [d, u] = heap.splice(mi, 1)[0];
+    // A* + real binary heap (previous linear-scan 'heap' was O(n^2)).
+    const tx = nodes[end].x;
+    const tz = nodes[end].z;
+    const heur = (i) => Math.hypot(nodes[i].x - tx, nodes[i].z - tz);
+    const heapD = [heur(start)];
+    const heapI = [start];
+    const push = (d, i) => {
+      heapD.push(d); heapI.push(i);
+      let c = heapD.length - 1;
+      while (c > 0) {
+        const par = (c - 1) >> 1;
+        if (heapD[par] <= heapD[c]) break;
+        [heapD[par], heapD[c]] = [heapD[c], heapD[par]];
+        [heapI[par], heapI[c]] = [heapI[c], heapI[par]];
+        c = par;
+      }
+    };
+    while (heapD.length) {
+      const u = heapI[0];
+      const lastD = heapD.pop();
+      const lastI = heapI.pop();
+      if (heapD.length) {
+        heapD[0] = lastD; heapI[0] = lastI;
+        let c = 0;
+        for (;;) {
+          const l = c * 2 + 1; const r = l + 1;
+          let m = c;
+          if (l < heapD.length && heapD[l] < heapD[m]) m = l;
+          if (r < heapD.length && heapD[r] < heapD[m]) m = r;
+          if (m === c) break;
+          [heapD[m], heapD[c]] = [heapD[c], heapD[m]];
+          [heapI[m], heapI[c]] = [heapI[c], heapI[m]];
+          c = m;
+        }
+      }
       if (done[u]) continue;
       done[u] = 1;
       if (u === end) break;
       for (const e of adj[u]) {
-        const alt = d + e.w * (e.trunk ? trunkPenalty : 1);
+        const alt = dist[u] + e.w * (e.trunk ? trunkPenalty : 1);
         if (alt < dist[e.to]) {
           dist[e.to] = alt;
           prev[e.to] = u;
-          heap.push([alt, e.to]);
+          push(alt + heur(e.to), e.to);
         }
       }
     }
@@ -168,14 +197,18 @@ export function buildRoadGraph(roadSegments = [], trunkPaths = []) {
 
   // Random node whose straight-line distance from (x,z) is in [minD, maxD].
   function randomNodeNear(x, z, minD, maxD) {
-    const candidates = [];
+    // Sample instead of scanning every node + allocating a candidate list
+    // (criminal route picking called this 14x in a row).
+    for (let tries = 0; tries < 240; tries++) {
+      const i = Math.floor(Math.random() * nodes.length);
+      if (adj[i].length === 0) continue;
+      const d = Math.hypot(nodes[i].x - x, nodes[i].z - z);
+      if (d >= minD && d <= maxD) return nodes[i];
+    }
     for (let i = 0; i < nodes.length; i++) {
       if (adj[i].length === 0) continue;
       const d = Math.hypot(nodes[i].x - x, nodes[i].z - z);
-      if (d >= minD && d <= maxD) candidates.push(i);
-    }
-    if (candidates.length) {
-      return nodes[candidates[Math.floor(Math.random() * candidates.length)]];
+      if (d >= minD && d <= maxD) return nodes[i];
     }
     return nodes[nearestNode(x, z)];
   }
