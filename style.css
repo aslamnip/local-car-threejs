@@ -702,3 +702,24 @@ body {
 }
 .result-title { font-size: 22px; font-weight: 900; margin-bottom: 6px; }
 .result-detail { font-size: 14px; color: var(--text-muted); margin-bottom: 14px; }
+
+.criminal-arrow {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.9);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  pointer-events: none;
+  z-index: 26;
+  white-space: nowrap;
+}
+.hud-action-btn:disabled, .touch-2x-btn:disabled {
+  opacity: 0.4;
+  filter: grayscale(1);
+  cursor: not-allowed;
+}

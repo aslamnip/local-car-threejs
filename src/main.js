@@ -98,10 +98,10 @@ const modes = mapMode === 'osm'
   ? createModes(scene, world, roadGraph, car, {
       onReward: (tk) => { if (missions) missions.addTk(tk); },
       onCheckpoint: () => audio.playCashChime(),
-      onFinish: (result) => showResult(result),
+      onFinish: (result) => { audio.stopSiren(); showResult(result); },
     })
   : null;
-window.__game = { car, modes, world };
+window.__game = { car, modes, world, audio, get activeMode() { return activeMode; } };
 if (world.setGraphicsQuality) world.setGraphicsQuality(graphicsQuality, world.spawnPoint);
 env.setGraphicsQuality(graphicsQuality);
 weather.setGraphicsQuality(graphicsQuality);
@@ -262,6 +262,7 @@ async function exitToPortraitMode() {
 
 // ---- Game modes: Free Ride / Taxi (default) / Police / Race ----
 let selectedMode = 'taxi';
+let activeMode = 'taxi'; // mode actually being played
 const MODE_NOTES = {
   free: 'No mission — just drive around',
   taxi: 'Taxi pick & drop mission',
@@ -334,6 +335,7 @@ function showResult(result) {
 document.getElementById('result-restart-btn').addEventListener('click', () => {
   resultBanner.classList.add('hidden');
   if (modes) modes.start(selectedMode);
+  if (selectedMode === 'police') audio.startSiren();
 });
 document.getElementById('result-menu-btn').addEventListener('click', () => {
   resultBanner.classList.add('hidden');
@@ -352,7 +354,10 @@ startBtn.addEventListener('click', () => {
   let modeToStart = selectedMode;
   if ((modeToStart === 'police' || modeToStart === 'race') && !modes) modeToStart = 'free';
   if (missions) missions.setTaxiEnabled(modeToStart === 'taxi');
+  activeMode = modeToStart;
   if (modes) modes.start(modeToStart);
+  applySpeedLock();
+  if (modeToStart === 'police') audio.startSiren(); else audio.stopSiren();
   if (traffic) traffic.setDensity(modeToStart, graphicsQuality);
   hudTaxiBtn.classList.toggle('hidden', modeToStart !== 'taxi');
   if (missions && modeToStart === 'taxi') missionPill.classList.remove('hidden');
@@ -369,6 +374,10 @@ startBtn.addEventListener('click', () => {
 
 exitBtn.addEventListener('click', () => {
   isPlaying = false;
+  audio.stopSiren();
+  document.getElementById('criminal-arrow').classList.add('hidden');
+  activeMode = 'taxi';
+  applySpeedLock();
   if (modes) modes.stop();
   resultBanner.classList.add('hidden');
   applyUpgradesToCar();
@@ -682,19 +691,31 @@ const hud2xBtn = document.getElementById('hud-2x-btn');
 // Speed limiter cycle: 0.5X (narrow roads) -> 1X -> 2X -> 0.5X ...
 // Caps only the player's top speed; timers/traffic run at normal time.
 const SPEED_FACTORS = [0.5, 1, 2];
-function toggle2xSpeed() {
-  const idx = SPEED_FACTORS.indexOf(car.state.speedFactor || 1);
-  car.state.speedFactor = SPEED_FACTORS[(idx + 1) % SPEED_FACTORS.length];
-  car.state.is2xSpeed = car.state.speedFactor >= 2;
-  const label = `${car.state.speedFactor}x`;
+function setSpeedFactor(f) {
+  car.state.speedFactor = f;
+  car.state.is2xSpeed = f >= 2;
+  const label = `${f}x`;
   if (speed2xBtn) {
     speed2xBtn.textContent = label;
-    speed2xBtn.classList.toggle('active', car.state.speedFactor !== 1);
+    speed2xBtn.classList.toggle('active', f !== 1);
   }
   if (hud2xBtn) {
     hud2xBtn.textContent = `⚡ ${label}`;
-    hud2xBtn.classList.toggle('active', car.state.speedFactor !== 1);
+    hud2xBtn.classList.toggle('active', f !== 1);
   }
+}
+// Race mode: speed button disabled, forced 1x (fair race).
+// Free Ride / Taxi / Police keep 0.5x/1x/2x cycling.
+function applySpeedLock() {
+  const locked = activeMode === 'race';
+  if (locked) setSpeedFactor(1);
+  if (speed2xBtn) speed2xBtn.disabled = locked;
+  if (hud2xBtn) hud2xBtn.disabled = locked;
+}
+function toggle2xSpeed() {
+  if (activeMode === 'race') return;
+  const idx = SPEED_FACTORS.indexOf(car.state.speedFactor || 1);
+  setSpeedFactor(SPEED_FACTORS[(idx + 1) % SPEED_FACTORS.length]);
 }
 if (speed2xBtn) {
   speed2xBtn.addEventListener('pointerdown', (e) => {
@@ -809,6 +830,35 @@ function updateCamera(dt, carPos, heading) {
   camera.lookAt(smoothedLookAt);
 }
 
+const criminalArrowEl = document.getElementById('criminal-arrow');
+const criminalArrowDistEl = document.getElementById('criminal-arrow-dist');
+const _projV = new THREE.Vector3();
+function updateCriminalArrow(carPos) {
+  if (!modes || selectedMode !== 'police' || (modes.state !== 'running' && modes.state !== 'countdown') || !isPlaying) {
+    criminalArrowEl.classList.add('hidden');
+    return;
+  }
+  const cp = modes.criminalPos;
+  const dist = Math.round(Math.hypot(cp.x - carPos.x, cp.z - carPos.z));
+  _projV.set(cp.x, 4, cp.z).project(camera);
+  const behind = _projV.z > 1;
+  let nx = _projV.x;
+  let ny = _projV.y;
+  if (behind) { nx = -nx; ny = -1; }
+  const onScreen = !behind && Math.abs(nx) < 0.92 && Math.abs(ny) < 0.85;
+  if (onScreen && dist < 220) {
+    criminalArrowEl.classList.add('hidden');
+    return;
+  }
+  // Clamp to screen edge, pointing toward the criminal.
+  const ex = THREE.MathUtils.clamp(nx, -0.88, 0.88);
+  const ey = THREE.MathUtils.clamp(ny, -0.8, 0.8);
+  criminalArrowEl.style.left = `${(ex * 0.5 + 0.5) * 100}%`;
+  criminalArrowEl.style.top = `${(-ey * 0.5 + 0.5) * 100}%`;
+  criminalArrowDistEl.textContent = `${dist}m`;
+  criminalArrowEl.classList.remove('hidden');
+}
+
 function drawMinimap(carPos, heading) {
   if (mapMode !== 'osm' || !isPlaying) return;
   const w = minimapCanvas.width;
@@ -880,27 +930,49 @@ function drawMinimap(carPos, heading) {
     }
 
     const t = missions.getActiveTarget();
-    minimapCtx.strokeStyle = '#22c55e';
+    minimapCtx.fillStyle = '#22c55e';
+    minimapCtx.beginPath();
+    minimapCtx.arc(toMapX(t.x), toMapY(t.z), 4.5, 0, Math.PI * 2);
+    minimapCtx.fill();
+    minimapCtx.strokeStyle = '#facc15';
     minimapCtx.lineWidth = 2;
     minimapCtx.beginPath();
-    minimapCtx.arc(toMapX(t.x), toMapY(t.z), 5.5, 0, Math.PI * 2);
+    minimapCtx.arc(toMapX(t.x), toMapY(t.z), 6.5, 0, Math.PI * 2);
     minimapCtx.stroke();
   }
 
-  if (modes && selectedMode === 'police' && modes.state === 'running') {
-    const cp = modes.obstacles()[0];
-    if (cp) {
-      minimapCtx.fillStyle = '#ef4444';
-      minimapCtx.beginPath();
-      minimapCtx.arc(toMapX(cp.x), toMapY(cp.z), 5, 0, Math.PI * 2);
-      minimapCtx.fill();
-    }
+  if (modes && selectedMode === 'police' && (modes.state === 'running' || modes.state === 'countdown')) {
+    const cp = modes.criminalPos;
+    const pulse = 5 + Math.sin(performance.now() / 160) * 2;
+    minimapCtx.strokeStyle = 'rgba(239,68,68,0.55)';
+    minimapCtx.lineWidth = 2.5;
+    minimapCtx.beginPath();
+    minimapCtx.arc(toMapX(cp.x), toMapY(cp.z), pulse + 4, 0, Math.PI * 2);
+    minimapCtx.stroke();
+    minimapCtx.fillStyle = '#ef4444';
+    minimapCtx.beginPath();
+    minimapCtx.arc(toMapX(cp.x), toMapY(cp.z), pulse, 0, Math.PI * 2);
+    minimapCtx.fill();
+    minimapCtx.strokeStyle = '#ffffff';
+    minimapCtx.lineWidth = 1.5;
+    minimapCtx.stroke();
+  }
+
+  if (modes && selectedMode === 'race' && modes.checkpointPos) {
+    const kp = modes.checkpointPos;
+    minimapCtx.fillStyle = kp.isFinish ? '#22c55e' : '#f97316';
+    minimapCtx.beginPath();
+    minimapCtx.arc(toMapX(kp.x), toMapY(kp.z), 5.5, 0, Math.PI * 2);
+    minimapCtx.fill();
+    minimapCtx.strokeStyle = '#ffffff';
+    minimapCtx.lineWidth = 2;
+    minimapCtx.stroke();
   }
 
   minimapCtx.save();
   minimapCtx.translate(cx, cy);
   minimapCtx.rotate(-heading + Math.PI);
-  minimapCtx.fillStyle = '#ff6b2b';
+  minimapCtx.fillStyle = '#2563eb'; // player = blue arrow, white outline
   minimapCtx.beginPath();
   minimapCtx.moveTo(0, -6);
   minimapCtx.lineTo(4.5, 5);
@@ -908,6 +980,9 @@ function drawMinimap(carPos, heading) {
   minimapCtx.lineTo(-4.5, 5);
   minimapCtx.closePath();
   minimapCtx.fill();
+  minimapCtx.strokeStyle = '#ffffff';
+  minimapCtx.lineWidth = 1.8;
+  minimapCtx.stroke();
   minimapCtx.restore();
 }
 
@@ -971,9 +1046,24 @@ function animate(now) {
     if (modeInfo) {
       missionPhaseEl.textContent = modeInfo.badge;
       missionPhaseEl.classList.toggle('drop', selectedMode === 'police');
-      missionTargetEl.textContent = modeInfo.label;
+      if (selectedMode === 'police' && modeInfo.targetX !== undefined) {
+        // Nearest named place to the criminal, like Taxi location names.
+        let nearName = '';
+        let nearD = Infinity;
+        (world.landmarks || []).forEach((lm) => {
+          if (!lm.label) return;
+          const d = Math.hypot(lm.x - modeInfo.targetX, lm.z - modeInfo.targetZ);
+          if (d < nearD) { nearD = d; nearName = lm.missionName || lm.label; }
+        });
+        missionTargetEl.textContent = nearName
+          ? `অপরাধী: ${nearName}-এর কাছে • ${modeInfo.label}`
+          : `অপরাধী • ${modeInfo.label}`;
+      } else {
+        missionTargetEl.textContent = modeInfo.label;
+      }
       missionDistEl.textContent = modeInfo.dist ? `${modeInfo.dist}m` : '';
     }
+    updateCriminalArrow(carInfo.position);
     if (missions) walletValueEl.textContent = `৳${missions.walletTk}`;
   } else if (missions && isPlaying) {
     const mInfo = missions.update(carInfo.position, elapsed, dt, (ev) => {

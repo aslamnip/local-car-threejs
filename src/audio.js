@@ -10,6 +10,10 @@ export function createAudio() {
   let rainSource = null;
   let isMuted = false;
   let lastCrashTime = 0;
+  let sirenOsc = null;
+  let sirenLfo = null;
+  let sirenGain = null;
+  let sirenOn = false;
 
   function createNoiseBuffer(audioCtx) {
     const bufferSize = audioCtx.sampleRate * 2;
@@ -204,8 +208,43 @@ export function createAudio() {
     osc.stop(now + 0.24);
   }
 
+  // Police two-tone siren (WebAudio): triangle osc swept 650<->950Hz by a
+  // square LFO. Moderate volume, respects mute, explicit start/stop.
+  function startSiren() {
+    init();
+    if (!ctx || sirenOn) return;
+    sirenOn = true;
+    sirenOsc = ctx.createOscillator();
+    sirenOsc.type = 'triangle';
+    sirenOsc.frequency.value = 800;
+    sirenLfo = ctx.createOscillator();
+    sirenLfo.type = 'square';
+    sirenLfo.frequency.value = 0.7;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = 150;
+    sirenLfo.connect(lfoGain);
+    lfoGain.connect(sirenOsc.frequency);
+    sirenGain = ctx.createGain();
+    sirenGain.gain.value = 0;
+    sirenGain.gain.setTargetAtTime(isMuted ? 0 : 0.12, ctx.currentTime, 0.1);
+    sirenOsc.connect(sirenGain);
+    sirenGain.connect(masterCompressor);
+    sirenOsc.start();
+    sirenLfo.start();
+  }
+
+  function stopSiren() {
+    if (!sirenOn) return;
+    sirenOn = false;
+    if (ctx && sirenGain) sirenGain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    const osc = sirenOsc; const lfo = sirenLfo;
+    setTimeout(() => { try { osc.stop(); lfo.stop(); } catch {} }, 250);
+    sirenOsc = null; sirenLfo = null; sirenGain = null;
+  }
+
   function setMuted(val) {
     isMuted = val;
+    if (sirenGain && ctx) sirenGain.gain.setTargetAtTime(isMuted ? 0 : 0.12, ctx.currentTime, 0.05);
     if (isMuted && ctx && engineGain) {
       engineGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
       if (rainGain) rainGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
@@ -234,6 +273,9 @@ export function createAudio() {
     playHorn,
     playCashChime,
     playCollision,
+    startSiren,
+    stopSiren,
+    get sirenOn() { return sirenOn; },
     setMuted,
     suspend,
     resume,

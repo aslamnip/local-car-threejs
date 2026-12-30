@@ -82,6 +82,24 @@ export function createModes(scene, world, graph, car, hooks = {}) {
   const siren = createSirenBar();
   car.mesh.add(siren.group);
 
+  // Criminal marker: bobbing red cone + ground ring so he is easy to spot
+  // in the 3D view, not just on the minimap.
+  const crimMarker = new THREE.Group();
+  const coneGeo = new THREE.ConeGeometry(1.1, 2.4, 16);
+  coneGeo.rotateX(Math.PI);
+  const crimCone = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+  crimCone.position.y = 5.2;
+  crimMarker.add(crimCone);
+  const crimRingGeo = new THREE.RingGeometry(2.6, 3.3, 28);
+  crimRingGeo.rotateX(-Math.PI / 2);
+  const crimRing = new THREE.Mesh(crimRingGeo, new THREE.MeshBasicMaterial({
+    color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.85,
+  }));
+  crimRing.position.y = 0.3;
+  crimMarker.add(crimRing);
+  crimMarker.visible = false;
+  scene.add(crimMarker);
+
   // Checkpoint ring (race) / target ring (police reuses same visual language)
   const ringMat = new THREE.MeshBasicMaterial({
     color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.9,
@@ -124,6 +142,7 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     criminal.mesh.visible = false;
     ring.visible = false;
     siren.group.visible = false;
+    crimMarker.visible = false;
   }
 
   function startRace() {
@@ -195,6 +214,8 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     criminal.pathIdx = 0;
     criminal.mesh.visible = true;
     criminal.mesh.position.set(criminal.x, 0.14, criminal.z);
+    crimMarker.visible = true;
+    crimMarker.position.set(criminal.x, 0, criminal.z);
     bustMeter = 0;
     damage = 0;
     lostTimer = 0;
@@ -336,6 +357,9 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     }
     criminal.mesh.position.set(criminal.x, 0.14, criminal.z);
     criminal.mesh.rotation.y = criminal.heading;
+    crimMarker.position.set(criminal.x, 0, criminal.z);
+    crimCone.position.y = 5.2 + Math.sin(elapsed * 4) * 0.5;
+    crimCone.rotation.y = elapsed * 2.5;
 
     // Siren flash.
     const flash = Math.sin(elapsed * 14) > 0;
@@ -361,6 +385,7 @@ export function createModes(scene, world, graph, car, hooks = {}) {
         reward,
       };
       criminal.speed = 0;
+      crimMarker.visible = false;
       if (hooks.onReward) hooks.onReward(reward);
       if (hooks.onFinish) hooks.onFinish(result);
     } else if (policeTimer <= 0 || lostTimer > 12) {
@@ -391,7 +416,10 @@ export function createModes(scene, world, graph, car, hooks = {}) {
       return {
         badge: mode === 'race' ? 'RACE' : 'POLICE',
         label: countdown > 0.4 ? `Ready… ${Math.ceil(countdown)}` : 'GO!',
-        dist: 0,
+        dist: mode === 'police'
+          ? Math.round(Math.hypot(criminal.x - playerPos.x, criminal.z - playerPos.z)) : 0,
+        targetX: mode === 'police' ? criminal.x : undefined,
+        targetZ: mode === 'police' ? criminal.z : undefined,
         countdown: true,
       };
     }
@@ -419,5 +447,11 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     get inputLocked() { return state === 'countdown'; },
     get result() { return result; },
     get racers() { return racers; },
+    get criminalPos() { return { x: criminal.x, z: criminal.z }; },
+    get checkpointPos() {
+      if (mode !== 'race' || nextCheckpoint >= checkpoints.length) return null;
+      const s = trunk.sample(checkpoints[nextCheckpoint]);
+      return { x: s.x, z: s.z, isFinish: nextCheckpoint === checkpoints.length - 1 };
+    },
   };
 }
