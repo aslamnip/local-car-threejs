@@ -1868,6 +1868,13 @@ export async function createOsmWorld(scene) {
     { x: 705, z: -1680, w: 34, d: 24, paved: false },
     { x: 515, z: -1040, w: 32, d: 24, paved: false },
     { x: 715, z: -950, w: 36, d: 26, paved: false },
+    // Zone 3 (Lakshmipasha-Dadur Hat-Dudholmou) satellite: long pond
+    // parallel west of highway, pond/field breaks between the 3 nodes.
+    { x: 470, z: 1150, w: 38, d: 190, paved: false },
+    { x: 820, z: 820, w: 44, d: 32, paved: false },
+    { x: 500, z: 1750, w: 36, d: 28, paved: false },
+    { x: 840, z: 1980, w: 52, d: 36, paved: false },
+    { x: 490, z: 2480, w: 34, d: 26, paved: false },
   ];
   ponds.forEach((p) => { const g = buildPond(p, pondWaterMat); worldGroup.add(g); chunkGroups.push(g); });
 
@@ -2057,6 +2064,11 @@ export async function createOsmWorld(scene) {
     { type: 'mosque', label: 'দাদুর হাট জামে মসজিদ', x: 700, z: 2252, color: '#10b981' },
     // দুধলমৌ সরকারি প্রাথমিক ও মাধ্যমিক বিদ্যালয়: 2-story Yellow with Boundary Wall
     { type: 'school', floors: 2, wallColor: 0xfacc15, boundary: true, label: 'দুধলমৌ সরকারি প্রাথমিক ও মাধ্যমিক বিদ্যালয়', x: 612, z: 2785, color: '#eab308' },
+    // Zone 3 satellite nodes: Lakshmipasha east bazaar mosque; Dudholmou
+    // mosque / Naya Rasta east grove village.
+    { type: 'mosque', label: 'লক্ষীপাশা জামে মসজিদ', x: 705, z: 118, color: '#10b981' },
+    { type: 'mosque', label: 'দুধলমৌ জামে মসজিদ', x: 712, z: 2648, color: '#10b981' },
+    { type: 'roadsign', label: 'নয়া রাস্তা', x: 672, z: 2588, color: '#facc15' },
     // Atakathi -> St Alfred's High School And College (3-story Red) & route landmarks
     { type: 'school', floors: 3, wallColor: 0xdc2626, label: 'সেইন্ট আলফ্রেডস হাই স্কুল অ্যান্ড কলেজ', x: -2833, z: -885, color: '#dc2626' },
     { type: 'school', floors: 1, label: 'সেইন্ট আলফ্রেডস প্রাইমারী স্কুল', x: -2765, z: -760, color: '#3b82f6' },
@@ -2384,6 +2396,12 @@ export async function createOsmWorld(scene) {
   // placed Bottala shops/banyans/Kazi hut + filling/school are landmarks,
   // untouched by this filter.
   const inZone2 = (x, z) => x > 280 && x < 880 && z > -2820 && z < -620;
+  // Zone 3 ONLY (satellite): Lakshmipasha->Dadur Hat->Dudholmou school.
+  // No continuous shops; 3 nodes separated by paddy/pond/grove homesteads
+  // set back 20-80m. Lakshmipasha small EAST bazaar, west grove sparse;
+  // long gaps, west long pond, east fields; Dadur Hat short WEST shop
+  // row, east huge paddy; south school dense village strip both sides.
+  const inZone3 = (x, z) => x > 280 && x < 1020 && z > -620 && z < 3100;
   const filteredOsmBuildings = allAutoHouses.filter((b) => {
     if (inZone1(b.x, b.z) && townOpen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < o.r)) return false;
     if (!b.town && inZone2(b.x, b.z)) {
@@ -2391,6 +2409,15 @@ export async function createOsmWorld(scene) {
       const nearBottala = Math.hypot(b.x - 592, b.z + 1422) < 190;
       const townEdge = b.z < -2550;
       const keep = nearBottala ? 0.55 : townEdge ? 0.45 : 0.2;
+      if (h > keep) return false;
+    }
+    if (!b.town && inZone3(b.x, b.z)) {
+      const h = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453) % 1;
+      const east = b.x > 640;
+      let keep = 0.15; // long paddy/pond/grove gaps between nodes
+      if (b.z > -80 && b.z < 300) keep = east ? 0.6 : 0.25; // Lakshmipasha east bazaar
+      else if (b.z > 2050 && b.z < 2480) keep = east ? 0.1 : 0.6; // Dadur west row, east paddy
+      else if (b.z > 2520 && b.z < 3100) keep = 0.7; // Dudholmou school village strip
       if (h > keep) return false;
     }
     if (b.town) {
