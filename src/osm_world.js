@@ -687,6 +687,30 @@ function buildLandmarkStructure(item, obstacles) {
     sign.position.set(0, 12.5, 0);
     group.add(sign);
     obstacles.push({ x: item.x, z: item.z, radius: 10 });
+  } else if (item.type === 'temple') {
+    const wall = new THREE.Mesh(
+      new THREE.BoxGeometry(12, 5.5, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfff7ed, roughness: 0.7 })
+    );
+    wall.position.y = 2.75;
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    const shikhara = new THREE.Mesh(
+      new THREE.ConeGeometry(4.6, 8.5, 8),
+      new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.65 })
+    );
+    shikhara.position.y = 9.7;
+    shikhara.castShadow = true;
+    const finial = new THREE.Mesh(
+      new THREE.SphereGeometry(0.55, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.4, roughness: 0.35 })
+    );
+    finial.position.y = 14.3;
+    group.add(wall, shikhara, finial);
+    const sign = createSignboardSprite(item.label, '#7c2d12', '#ffedd5');
+    sign.position.set(0, 11.5, 0);
+    group.add(sign);
+    obstacles.push({ x: item.x, z: item.z, radius: 8.5 });
   } else if (item.type === 'banyan') {
     // Large banyan (বটগাছ): thick trunk, hanging aerial roots, wide canopy.
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5b4632, roughness: 0.95 });
@@ -1901,6 +1925,17 @@ export async function createOsmWorld(scene) {
     { x: 1045, z: -3050, w: 52, d: 36, paved: false },
     { x: 1235, z: -2960, w: 48, d: 34, paved: false },
     { x: 1120, z: -3850, w: 44, d: 30, paved: false },
+    // Zone 7 (Krishnakathi/Bharpasha west of N8) satellite: household
+    // ponds scattered through grove compounds and field country; sparse
+    // north, denser canopy around Krishnakathi, south field corners.
+    { x: -200, z: -2350, w: 52, d: 36, paved: false },
+    { x: 80, z: -2050, w: 44, d: 30, paved: false },
+    { x: -60, z: -1650, w: 48, d: 34, paved: false },
+    { x: 300, z: -1550, w: 40, d: 28, paved: false },
+    { x: -1850, z: 120, w: 46, d: 32, paved: false },
+    { x: -1350, z: 180, w: 52, d: 36, paved: false },
+    { x: -1050, z: 650, w: 48, d: 34, paved: false },
+    { x: -1750, z: 700, w: 44, d: 30, paved: false },
   ];
   ponds.forEach((p) => { const g = buildPond(p, pondWaterMat); worldGroup.add(g); chunkGroups.push(g); });
 
@@ -2011,6 +2046,32 @@ export async function createOsmWorld(scene) {
     worldGroup.add(ghat); chunkGroups.push(ghat);
   }
 
+  // Zone 7 satellite fields: sparse field country north toward the
+  // highway, clearings inside the Krishnakathi canopy, and open plots
+  // around the south central field. No grid -- irregular village plots.
+  {
+    const zone7Fields = [
+      { x: -350, z: -2450, w: 240, d: 170, c: 0x6db356 },
+      { x: 120, z: -2280, w: 200, d: 150, c: 0x86c15e },
+      { x: -850, z: -2050, w: 220, d: 160, c: 0xa8c256 },
+      { x: -1500, z: -850, w: 210, d: 150, c: 0x57a047 },
+      { x: -1150, z: 350, w: 190, d: 140, c: 0x7fb069 },
+      { x: -1700, z: 520, w: 180, d: 220, c: 0x6db356 },
+      { x: -1200, z: 720, w: 200, d: 150, c: 0x86c15e },
+    ];
+    zone7Fields.forEach((f) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(f.w, f.d),
+        new THREE.MeshStandardMaterial({ color: f.c, roughness: 0.96 })
+      );
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(f.x, 0.02, f.z);
+      m.receiveShadow = true;
+      m.userData.isField = true;
+      worldGroup.add(m); chunkGroups.push(m);
+    });
+  }
+
   // Playground / Football Field on the RIGHT (west) side of Hasnaina Mosque Road
   const playground = { x: -72, z: 52, w: 26, d: 22 };
   { const g = buildPlayground(playground.x, playground.z, playground.w, playground.d); worldGroup.add(g); chunkGroups.push(g); }
@@ -2019,6 +2080,9 @@ export async function createOsmWorld(scene) {
   { const g = buildPlayground(425, -2565, 58, 44, 'হ্যালিপ্যাড মিনি স্টেডিয়াম', { helipad: true }); worldGroup.add(g); chunkGroups.push(g); }
   // Zone 1 open ground kept open (satellite): central Eidgah field
   { const g = buildPlayground(526, -4047, 64, 44, 'বাকেরগঞ্জ কেন্দ্রীয় ঈদগাহ'); worldGroup.add(g); chunkGroups.push(g); }
+  // Zone 7 satellite: south Krishnakathi open central field, kept clear;
+  // mosque/school/temple/bazaar sit at its corners (landmarks below).
+  { const g = buildPlayground(-1450, 520, 110, 76, 'কৃষ্ণকাঠি মাঠ'); worldGroup.add(g); chunkGroups.push(g); }
 
   // Major Landmarks
   const landmarks = [
@@ -2222,6 +2286,18 @@ export async function createOsmWorld(scene) {
     { type: 'church', label: 'পথ প্রদর্শিকা কুমারী মারিয়া চার্চ', x: -2922, z: -845, color: '#f8fafc' },
     { type: 'school', floors: 2, label: 'লেবুখালী সরকারি হাবিবুল্লাহ মাধ্যমিক বিদ্যালয়', x: 714, z: 4922, color: '#3b82f6' },
     { type: 'school', floors: 1, label: 'কৃষ্ণকাঠি জবেতুন নেসা প্রাইমারি স্কুল', x: -1750, z: -310, color: '#3b82f6' },
+    // Zone 7 satellite: south Krishnakathi central-field corners --
+    // mosque NW, temple NE, bazaar shops S; school above is the north
+    // node. Access spurs auto-build to the nearest lane (no grid).
+    { type: 'mosque', label: 'কৃষ্ণকাঠি জামে মসজিদ', x: -1560, z: 430, color: '#10b981' },
+    { type: 'temple', label: 'কৃষ্ণকাঠি মন্দির', x: -1340, z: 430, color: '#ea580c' },
+    { type: 'shop', label: 'কৃষ্ণকাঠি বাজার', missionName: 'কৃষ্ণকাঠি বাজার', x: -1560, z: 610, color: '#f97316' },
+    { type: 'shop', label: 'কৃষ্ণকাঠি বাজার দোকান', x: -1340, z: 610, color: '#f59e0b' },
+    { type: 'roadsign', label: 'কৃষ্ণকাঠি', x: -1680, z: -180, color: '#facc15' },
+    // Zone 7 gates: Noya Sikdar Bari lane by Jamina, Ansar lane into
+    // south Krishnakathi field loop.
+    { type: 'gate', label: 'নয়া সিকদার বাড়ি গেট', x: 90, z: -180, rotationY: 0.4, color: '#14b8a6' },
+    { type: 'gate', label: 'আনসার রোড গেট', x: -1240, z: 470, rotationY: -0.5, color: '#14b8a6' },
     { type: 'mosque', label: 'আতাকাঠি আকন বাড়ি জামে মসজিদ', x: -1150, z: -260, color: '#10b981' },
     { type: 'mosque', label: 'খান জামে মসজিদ', x: -1950, z: -410, color: '#10b981' },
     { type: 'mosque', label: 'বায়তুল মামুর জামে মসজিদ', x: -820, z: -450, color: '#10b981' },
@@ -2598,6 +2674,13 @@ export async function createOsmWorld(scene) {
   // itself near-empty; south Bhabir Ghat fields/ponds sparse; far bank
   // rural. No shop row anywhere on the east road.
   const inZone6 = (x, z) => x >= 700 && x < 1750 && z > -4300 && z < -2700;
+  // Zone 7 ONLY (satellite): Krishnakathi/Bharpasha west of N8. Sparse
+  // fields north toward highway; medium grove clusters around Dakshin
+  // Bharpasha and the Jamina-Lakshmipasha lanes (Jamina school base
+  // untouched); densest canopy at Krishnakathi -- dispersed compounds
+  // and ponds, no grid; south Krishnakathi open central field with
+  // mosque/school/temple/bazaar corners, thinner between corners.
+  const inZone7 = (x, z) => x > -1950 && x < 330 && z > -2820 && z < 900;
   const filteredOsmBuildings = allAutoHouses.filter((b) => {
     if (inZone1(b.x, b.z) && townOpen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < o.r)) return false;
     if (!b.town && inZone2(b.x, b.z)) {
@@ -2651,6 +2734,22 @@ export async function createOsmWorld(scene) {
       if (Math.hypot(b.x - 1248, b.z + 3319) < 190) keep = 0.08; // ghat near-empty
       if (h > keep) return false;
     }
+    if (!b.town && inZone7(b.x, b.z)) {
+      const h = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453) % 1;
+      let keep = 0.35; // dispersed grove compounds, irregular lanes
+      if (b.z < -1600) {
+        keep = 0.18; // north: sparse fields toward highway
+        if (Math.hypot(b.x - 190, b.z + 1780) < 280) keep = 0.5; // Dakshin Bharpasha cluster
+      } else if (b.x < -900 && b.z < 300) {
+        keep = 0.65; // Krishnakathi: densest canopy, dispersed compounds
+      } else if (b.x < -900) {
+        keep = 0.3; // south field country, corners are landmarks
+        if (Math.hypot(b.x + 1450, b.z - 520) < 240) keep = 0.45; // field-corner settlement
+      } else if (b.x > -750 && b.z > -750 && b.z < 450) {
+        keep = 0.55; // Jamina-Lakshmipasha lanes: medium grove clusters
+      }
+      if (h > keep) return false;
+    }
     if (b.town) {
       if (townSeen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < (b.frontage ? 9 : 14))) return false;
       townSeen.push(b);
@@ -2673,7 +2772,9 @@ export async function createOsmWorld(scene) {
       // auto houses; boundaries, gates and flags are built separately.
       (b.x > -2865 && b.x < -2800 && b.z > -915 && b.z < -855) ||
       (b.x > -2792 && b.x < -2738 && b.z > -782 && b.z < -738) ||
-      (b.x > -2962 && b.x < -2882 && b.z > -888 && b.z < -802);
+      (b.x > -2962 && b.x < -2882 && b.z > -888 && b.z < -802) ||
+      // South Krishnakathi central field kept fully open (satellite).
+      (b.x > -1520 && b.x < -1380 && b.z > 460 && b.z < 580);
     // Entrance Avenue clear corridor: no building centre within 24m of centreline
     const inAvenueCorridor = b.x > -190 && b.x < 480 && Math.abs(b.z - 3620) < 24;
     return !nearLandmark && !nearHouse && !nearRoad && !inPond && !inPlayground && !inRiver && !onBridge && !inLebukhaliRiver && !inAvenueCorridor;
