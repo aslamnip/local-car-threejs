@@ -3889,12 +3889,20 @@ export async function createOsmWorld(scene) {
     flavourCounts.fuelStations = fuelStations.length;
   }
 
-  // --- Near-player grass blades (cross planes, follows player, wind sway) ---
-  // Lag fix: 1500 blades refilled every 7m of travel was heavy on phones.
-  // 600 in a tighter 34m radius looks about as dense near the car; Low is
-  // minimal. Refill is throttled by distance AND time (see updateGrass).
-  const NEAR_GRASS_HIGH = 600;
-  const NEAR_GRASS_LOW = 120;
+  // --- Near-player grass blades (cross planes, wind sway) ---
+  // World-anchored cells: blades are deterministic per 10m cell, so a cell's
+  // grass always sits in exactly the same spots. Only cells entering the
+  // radius are filled and only cells leaving it are cleared; existing
+  // blades never move or jump (the old refill re-randomised all 600 blades
+  // every 14m, which read as the whole field popping). Radius 90m (High) /
+  // 80m (Low) with a shader scale-fade from 55m to 95m, so edge blades
+  // shrink in/out smoothly instead of appearing. One InstancedMesh;
+  // per-cell density is the Low/High tradeoff.
+  const GRASS_CELL = 10;
+  const GRASS_RADIUS = { high: 90, low: 80 };
+  const GRASS_PER_CELL = { high: 10, low: 3 };
+  const GRASS_CAPACITY = 3200;
+  const nearGrassUniforms = { uPlayerPos: { value: new THREE.Vector2(spawnPoint.x, spawnPoint.z) } };
   const nearGrassMat = new THREE.MeshLambertMaterial({
     map: createBladeTexture(), alphaTest: 0.36, side: THREE.DoubleSide,
     emissive: 0x2a4a1c, emissiveIntensity: 0.5,
@@ -3902,13 +3910,17 @@ export async function createOsmWorld(scene) {
   nearGrassMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = windUniforms.uTime;
     shader.uniforms.uWindStrength = windUniforms.uWindStrength;
-    shader.vertexShader = 'uniform float uTime;\nuniform float uWindStrength;\n' + shader.vertexShader;
+    shader.uniforms.uPlayerPos = nearGrassUniforms.uPlayerPos;
+    shader.vertexShader = 'uniform float uTime;\nuniform float uWindStrength;\nuniform vec2 uPlayerPos;\n' + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
       float ngPhase = 0.0;
       #ifdef USE_INSTANCING
         ngPhase = instanceMatrix[3][0] * 0.37 + instanceMatrix[3][2] * 0.29;
+        float ngDist = distance(instanceMatrix[3].xz, uPlayerPos);
+        float ngFade = 1.0 - smoothstep(55.0, 95.0, ngDist);
+        transformed *= ngFade;
       #endif
       transformed.x += sin(uTime * 2.2 + ngPhase) * uWindStrength * 0.07 * clamp(position.y * 1.6, 0.0, 1.0);`
     );
@@ -3917,12 +3929,12 @@ export async function createOsmWorld(scene) {
     new THREE.PlaneGeometry(0.9, 0.66).translate(0, 0.33, 0),
     new THREE.PlaneGeometry(0.9, 0.66).translate(0, 0.33, 0).rotateY(Math.PI / 2),
   ]);
-  const nearGrassInst = new THREE.InstancedMesh(nearGrassGeo, nearGrassMat, NEAR_GRASS_HIGH);
+  const nearGrassInst = new THREE.InstancedMesh(nearGrassGeo, nearGrassMat, GRASS_CAPACITY);
   nearGrassInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   nearGrassInst.frustumCulled = false;
   worldGroup.add(nearGrassInst);
 
-  // Coarse road-point grid so grass refill clearance stays cheap
+  // Coarse road-point grid so grass cell clearance stays cheap
   const roadPointGrid = new Map();
   roadSegments.forEach((s) => {
     const len = Math.hypot(s.x2 - s.x1, s.z2 - s.z1);
@@ -3954,47 +3966,93 @@ export async function createOsmWorld(scene) {
 
   let nearGrassQuality = 'high';
   const nearGrassLast = { x: Infinity, z: Infinity };
-  let nearGrassLastTime = -Infinity;
-  function updateGrass(x, z, quality, elapsed) {
-    const qualityChanged = Boolean(quality) && quality !== nearGrassQuality;
-    if (quality) nearGrassQuality = quality;
-    const target = nearGrassQuality === 'low' ? NEAR_GRASS_LOW : NEAR_GRASS_HIGH;
-    const moved = Math.hypot(x - nearGrassLast.x, z - nearGrassLast.z);
-    // Throttle: refill only after travelling 14m, and at most ~3x/second
-    // even at speed. Quality switches refill immediately.
-    if (!qualityChanged && nearGrassInst.count > 0) {
-      if (moved < 14) return;
-      if (elapsed !== undefined && elapsed - nearGrassLastTime < 0.35) return;
-    }
-    if (elapsed !== undefined) nearGrassLastTime = elapsed;
-    nearGrassLast.x = x;
-    nearGrassLast.z = z;
+  const grassCells = new Map(); // "cx,cz" -> [instance indices]
+  const grassFreeSlots = [];
+  let grassNextSlot = 0;
+  let grassCenterCell = null;
+  const zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < GRASS_CAPACITY; i++) nearGrassInst.setMatrixAt(i, zeroMatrix);
+
+  function fillGrassCell(cx, cz, perCell) {
+    // Deterministic per cell: same seed -> same blades, every visit.
     const rand = seededRand(
-      (Math.floor(x / 8) * 73856093) ^ (Math.floor(z / 8) * 19349663) ^ 0x9e3779b9
+      (Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663) ^ 0x9e3779b9) >>> 0
     );
-    let placed = 0;
-    for (let i = 0; i < target * 4 && placed < target; i++) {
-      const r = 34 * Math.sqrt(rand());
-      const a = rand() * Math.PI * 2;
-      const px = x + Math.cos(a) * r;
-      const pz = z + Math.sin(a) * r;
+    const slots = [];
+    for (let i = 0; i < 28 && slots.length < perCell; i++) {
+      const px = cx * GRASS_CELL + rand() * GRASS_CELL;
+      const pz = cz * GRASS_CELL + rand() * GRASS_CELL;
+      const rot = rand() * Math.PI;
+      const scale = 0.8 + rand() * 0.75;
+      const scaleY = scale * (0.85 + rand() * 0.6);
       if (px > 380 && px < 560 && pz > 3100 && pz < 5450) continue; // bridge deck
       if (approxRoadDist(px, pz) < 8.6) continue; // >= ~5.6m true clearance
       if (ponds.some((pd) => Math.abs(px - pd.x) < pd.w * 0.58 && Math.abs(pz - pd.z) < pd.d * 0.58)) continue;
-      const scale = 0.8 + rand() * 0.75;
+      const slot = grassFreeSlots.length ? grassFreeSlots.pop() : grassNextSlot++;
+      if (slot >= GRASS_CAPACITY) break;
       dummy.position.set(px, 0, pz);
-      dummy.rotation.set(0, rand() * Math.PI, 0);
-      dummy.scale.set(scale, scale * (0.85 + rand() * 0.6), scale);
+      dummy.rotation.set(0, rot, 0);
+      dummy.scale.set(scale, scaleY, scale);
       dummy.updateMatrix();
-      nearGrassInst.setMatrixAt(placed, dummy.matrix);
-      placed++;
+      nearGrassInst.setMatrixAt(slot, dummy.matrix);
+      slots.push(slot);
     }
-    nearGrassInst.count = placed;
+    grassCells.set(`${cx},${cz}`, slots);
+  }
+
+  function updateGrass(x, z, quality) {
+    const qualityChanged = Boolean(quality) && quality !== nearGrassQuality;
+    if (quality) nearGrassQuality = quality;
+    nearGrassLast.x = x;
+    nearGrassLast.z = z;
+    nearGrassUniforms.uPlayerPos.value.set(x, z);
+    const pcx = Math.floor(x / GRASS_CELL);
+    const pcz = Math.floor(z / GRASS_CELL);
+    if (!qualityChanged && grassCenterCell
+      && grassCenterCell[0] === pcx && grassCenterCell[1] === pcz) return;
+    grassCenterCell = [pcx, pcz];
+    if (qualityChanged) {
+      // Density/radius change: rebuild the whole patch once.
+      grassCells.forEach((slots) => slots.forEach((slot) => {
+        nearGrassInst.setMatrixAt(slot, zeroMatrix);
+        grassFreeSlots.push(slot);
+      }));
+      grassCells.clear();
+    }
+    const radius = GRASS_RADIUS[nearGrassQuality];
+    const perCell = GRASS_PER_CELL[nearGrassQuality];
+    const cellR = Math.ceil(radius / GRASS_CELL);
+    const wanted = new Set();
+    for (let cx = pcx - cellR; cx <= pcx + cellR; cx++) {
+      for (let cz = pcz - cellR; cz <= pcz + cellR; cz++) {
+        const ccx = cx * GRASS_CELL + GRASS_CELL / 2;
+        const ccz = cz * GRASS_CELL + GRASS_CELL / 2;
+        if (Math.hypot(ccx - x, ccz - z) <= radius) wanted.add(`${cx},${cz}`);
+      }
+    }
+    // Clear only cells that left the radius; fill only cells that entered.
+    grassCells.forEach((slots, key) => {
+      if (!wanted.has(key)) {
+        slots.forEach((slot) => {
+          nearGrassInst.setMatrixAt(slot, zeroMatrix);
+          grassFreeSlots.push(slot);
+        });
+        grassCells.delete(key);
+      }
+    });
+    wanted.forEach((key) => {
+      if (!grassCells.has(key)) {
+        const [cx, cz] = key.split(',').map(Number);
+        fillGrassCell(cx, cz, perCell);
+      }
+    });
+    nearGrassInst.count = GRASS_CAPACITY;
     nearGrassInst.instanceMatrix.needsUpdate = true;
   }
   updateGrass(spawnPoint.x, spawnPoint.z, 'high');
-  flavourCounts.nearGrassHigh = NEAR_GRASS_HIGH;
-  flavourCounts.nearGrassLow = NEAR_GRASS_LOW;
+  flavourCounts.nearGrassHigh = GRASS_PER_CELL.high;
+  flavourCounts.nearGrassLow = GRASS_PER_CELL.low;
+  flavourCounts.nearGrassRadius = GRASS_RADIUS.high;
   console.info('[flavour]', JSON.stringify(flavourCounts), 'fuelStations=', JSON.stringify(fuelStations));
 
 
@@ -4125,8 +4183,8 @@ export async function createOsmWorld(scene) {
     flowerInst.visible = !low;
     cloudInst.visible = !low;
     windUniforms.uWindStrength.value = low ? 0 : 1.0;
-    // Low also cuts near-player grass 600 -> 120 (chunk view scale above
-    // already halves detail draw distance for everything instanced/grouped).
+    // Low also cuts near-player grass density (10 -> 3 blades/cell, radius
+    // 90 -> 80m; chunk view scale above already halves detail draw distance).
     if (carPos) {
       updateGrass(carPos.x, carPos.z, quality);
       updateChunks(carPos.x, carPos.z, true);

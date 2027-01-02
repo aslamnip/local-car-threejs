@@ -267,6 +267,18 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     return bestD;
   }
 
+  // Arc-length dist of the trunk point nearest latitude z. Trunk dist 0 is
+  // the far south end and grows northward, so a larger z = smaller dist.
+  function trunkDistAtZ(z) {
+    let best = 0;
+    let minD = Infinity;
+    for (let i = 0; i < trunk.path.length; i++) {
+      const d = Math.abs(trunk.path[i].z - z);
+      if (d < minD) { minD = d; best = i; }
+    }
+    return trunk.cum[best];
+  }
+
   function trunkRacePoints(startDist, finishDist) {
     // trunk.sample: dist 0 = far south (bridge end), total = far north.
     // Travel is southward, so points run startDist -> finishDist.
@@ -308,10 +320,12 @@ export function createModes(scene, world, graph, car, hooks = {}) {
       else raceRoute = 'highway'; // graph unavailable: fall back, stay honest in info
     }
     if (raceRoute === 'bridge') {
-      // Start ~3 km north of the south (bridge) end, finish across the
-      // Payra Bridge near the far toll end of the trunk centreline.
-      const finishDist = Math.max(60, Math.min(200, trunk.total * 0.02));
-      const startDist = Math.min(trunk.total - 80, finishDist + 3000);
+      // Inside the playable map: start north of Payra Bridge (z~3400, by
+      // Lebukhali Nagar gate) and finish in Lebukhali (z~5600, before the
+      // bus station). The old finish used the trunk's far south end
+      // (z~7005), ~1 km past the terrain edge (z=6000) with no ground/detail.
+      const finishDist = trunkDistAtZ(5600);
+      const startDist = trunkDistAtZ(3400);
       buildRacePath(trunkRacePoints(startDist, finishDist));
     } else if (raceRoute === 'highway') {
       // Original run: from spawn latitude south toward the bridge, 2.6 km.

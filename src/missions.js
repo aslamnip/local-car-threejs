@@ -184,7 +184,7 @@ function buildRoadGraph(roadSegments) {
     return path;
   }
 
-  return { shortestPath };
+  return { shortestPath, nodes, adj, nearestNode };
 }
 
 export function createMissionManager(scene, landmarks = [], roadSegments = []) {
@@ -196,7 +196,7 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
   let lastRouteTarget = null;
   // Pick-up/drop points MUST lie on a road: every stop is snapped onto the
   // nearest road segment centreline; landmarks with no road are excluded.
-  const stops = landmarks
+  let stops = landmarks
     .filter((lm) => lm.label && lm.type !== 'bridge' && lm.type !== 'roadsign')
     .map((lm) => {
       const snapped = snapToRoad(lm.x, lm.z, roadSegments);
@@ -215,6 +215,33 @@ export function createMissionManager(scene, landmarks = [], roadSegments = []) {
     x: startSnapped.x,
     z: startSnapped.z,
   };
+
+  // Reachable stops only: keep stops in the spawn road component. Places
+  // across the river / on disconnected road fragments stay in the map as
+  // scenery but must never become taxi/delivery/bus targets (no ferry, no
+  // new connections). Excluded: Patabunia ferry ghat, Janata College Dumki,
+  // Lebukhali Habibullah School, Ratna Amin Mohila College x2.
+  if (roadGraph.nodes.length > 0) {
+    const seen = new Set([roadGraph.nearestNode(startStop.x, startStop.z)]);
+    const queue = [...seen];
+    while (queue.length) {
+      const u = queue.pop();
+      for (const e of roadGraph.adj[u]) {
+        if (!seen.has(e.to)) { seen.add(e.to); queue.push(e.to); }
+      }
+    }
+    const before = stops.length;
+    const excluded = stops.filter(
+      (st) => !seen.has(roadGraph.nearestNode(st.x, st.z))
+    );
+    if (excluded.length && excluded.length < before) {
+      stops = stops.filter((st) => seen.has(roadGraph.nearestNode(st.x, st.z)));
+      console.info(
+        `[missions] stops ${before} -> ${stops.length}, excluded unreachable:`,
+        excluded.map((st) => st.label).join(' | ')
+      );
+    }
+  }
 
   let walletTk = Number(localStorage.getItem(WALLET_KEY) || '0');
   let missionCount = 0;
