@@ -251,6 +251,7 @@ function distToSegments(x, z, segments) {
 function buildPond(pond, pondWaterMat) {
   const group = new THREE.Group();
   group.position.set(pond.x, 0.05, pond.z);
+  group.rotation.y = pond.rot || 0;
 
   // Grassy/soil bank border
   if (pond.triangle) {
@@ -1882,6 +1883,17 @@ export async function createOsmWorld(scene) {
     { x: 625, z: 5620, w: 34, d: 430, paved: false }, // canal east, south hub
     { x: 320, z: 5420, w: 48, d: 34, paved: false },
     { x: 715, z: 5920, w: 54, d: 38, paved: false },
+    // Zone 5 (Kaliganj-Padrishibpur) satellite: grove pond behind Kaliganj
+    // Bazar (SE water is the existing canal), pond/field breaks in the
+    // rural canal gap, ponds around New Market / St Alfred's, south ponds.
+    { x: -2225, z: -2185, w: 44, d: 30, paved: false },
+    { x: -2420, z: -1905, w: 44, d: 30, paved: false },
+    { x: -2470, z: -1760, w: 52, d: 34, paved: false },
+    { x: -2635, z: -1485, w: 38, d: 28, paved: false },
+    { x: -2815, z: -1215, w: 42, d: 30, paved: false },
+    { x: -3015, z: -1160, w: 44, d: 32, paved: false },
+    { x: -3010, z: -760, w: 42, d: 30, paved: false },
+    { x: -2985, z: -560, w: 48, d: 34, paved: false },
   ];
   ponds.forEach((p) => { const g = buildPond(p, pondWaterMat); worldGroup.add(g); chunkGroups.push(g); });
 
@@ -1913,6 +1925,31 @@ export async function createOsmWorld(scene) {
     embankment.position.set(898, 0.7, 3620);
     embankment.receiveShadow = true;
     worldGroup.add(embankment); chunkGroups.push(embankment);
+  }
+
+  // Zone 5 satellite field clearings: rural gap south of Kaliganj,
+  // institutional grove gap, and scattered homestead country to the south.
+  // Flat patches sit under road ribbons; St Alfred's field stays separate.
+  {
+    const zone5Fields = [
+      { x: -2385, z: -1815, w: 210, d: 150, c: 0x6db356 },
+      { x: -2610, z: -1660, w: 190, d: 130, c: 0x86c15e },
+      { x: -3030, z: -1050, w: 180, d: 170, c: 0x57a047 },
+      { x: -2690, z: -1010, w: 150, d: 130, c: 0xa8c256 },
+      { x: -3035, z: -650, w: 200, d: 170, c: 0x7fb069 },
+      { x: -2715, z: -560, w: 150, d: 130, c: 0x6db356 },
+    ];
+    zone5Fields.forEach((f) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(f.w, f.d),
+        new THREE.MeshStandardMaterial({ color: f.c, roughness: 0.96 })
+      );
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(f.x, 0.02, f.z);
+      m.receiveShadow = true;
+      m.userData.isField = true;
+      worldGroup.add(m); chunkGroups.push(m);
+    });
   }
 
   // Playground / Football Field on the RIGHT (west) side of Hasnaina Mosque Road
@@ -2422,6 +2459,45 @@ export async function createOsmWorld(scene) {
       worldGroup.add(canal); chunkGroups.push(canal);
     }
   }
+  // Zone 5 satellite bazaar nodes: Kaliganj Bazar is continuous shop-houses
+  // on BOTH road edges, several buildings deep on the NW side; Padrishibpur
+  // New Market is a second short dense node, larger shed roofs 2-3 deep on
+  // the east (canal) side, smaller shops west. Between/after the nodes the
+  // filter below thins auto houses to pond/field/grove gaps. Instanced via
+  // auto-houses; road/pond/landmark clearance still applies in the filter.
+  const zone5Frontage = (line, deepSide, w = 11, d = 8) => {
+    for (let i = 0; i < line.length - 1; i++) {
+      const a = line[i]; const b = line[i + 1];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const dx = (b.x - a.x) / len; const dz = (b.z - a.z) / len;
+      const px = -dz; const pz = dx;
+      let plot = 0;
+      for (let dist = 6; dist < len - 4; dist += 12, plot++) {
+        [1, -1].forEach((side) => {
+          const rows = side === deepSide ? [13.5, 27, 40.5] : [13.5];
+          rows.forEach((off, row) => {
+            if (row === 2 && plot % 2 === 1) return; // third row only in patches
+            allAutoHouses.push({
+              x: a.x + dx * dist + px * side * off,
+              z: a.z + dz * dist + pz * side * off,
+              w, d, town: true, frontage: true, zone5: true,
+              rot: Math.atan2(dx, dz) + Math.PI / 2,
+            });
+          });
+        });
+      }
+    }
+  };
+  // Kaliganj: line runs NE -> SW, so side +1 is the NW (deep) side.
+  zone5Frontage([
+    { x: -2018, z: -2288 }, { x: -2064, z: -2233 },
+    { x: -2160, z: -2074 }, { x: -2206, z: -1996 },
+  ], 1);
+  // New Market: line runs west then south, so side -1 is the east (deep) side.
+  zone5Frontage([
+    { x: -2805, z: -1482 }, { x: -2851, z: -1471 },
+    { x: -2886, z: -1431 }, { x: -2896, z: -1312 },
+  ], -1, 12.5, 9);
   // Town open ground satellite shows clear: Eidgah, bus terminal yard,
   // Choumatha pond wedge, school/college fields, upazila compound.
   // Bus stand is packed frontage (satellite), no open-yard exclusion.
@@ -2449,6 +2525,11 @@ export async function createOsmWorld(scene) {
   // fields/ponds; Adorsho rows are explicit houses above; west Nagar grid
   // low-density green (separate, untouched); south bank density jumps.
   const inZone4 = (x, z) => x > -750 && x < 1150 && z >= 3100 && z < 6150;
+  // Zone 5 ONLY (satellite): Kaliganj Bazar + Padrishibpur New Market are
+  // dense nodes (explicit frontage above); between them a rural canal/
+  // pond/field gap, then an institutional grove gap and the quiet
+  // St Alfred's school/church/field core, then scattered homesteads south.
+  const inZone5 = (x, z) => x > -3250 && x < -1900 && z > -2500 && z < -400;
   const filteredOsmBuildings = allAutoHouses.filter((b) => {
     if (inZone1(b.x, b.z) && townOpen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < o.r)) return false;
     if (!b.town && inZone2(b.x, b.z)) {
@@ -2474,6 +2555,24 @@ export async function createOsmWorld(scene) {
       else if (b.z >= 5250) keep = (b.x > 330 && b.x < 680) ? 0.8 : 0.4; // south hub jump
       if (h > keep) return false;
     }
+    if (!b.town && inZone5(b.x, b.z)) {
+      const h = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453) % 1;
+      let keep = 0.35; // south: scattered homestead groves, no bazaar frontage
+      if (b.z < -1980) {
+        // Kaliganj node dense; approach roads thin out fast
+        keep = Math.hypot(b.x + 2120, b.z + 2095) < 210 ? 0.8 : 0.3;
+      } else if (b.z < -1530) {
+        keep = 0.16; // rural gap: canal bridge, ponds, fields, grove houses
+      } else if (b.z < -1260) {
+        // New Market node dense; canal east / grove gap south stays open
+        keep = Math.hypot(b.x + 2870, b.z + 1380) < 185 ? 0.75 : 0.25;
+      } else if (b.z < -1010) {
+        keep = 0.16; // institutional gap: groves, seminary set back east
+      } else if (b.z < -700) {
+        keep = 0.1; // St Alfred's core: compound west, open field east
+      }
+      if (h > keep) return false;
+    }
     if (b.town) {
       if (townSeen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < (b.frontage ? 9 : 14))) return false;
       townSeen.push(b);
@@ -2489,7 +2588,14 @@ export async function createOsmWorld(scene) {
     const inLebukhaliRiver = (b.x > 100 && b.z > 3790 && b.z < 5040) || (b.z > 4150 && b.z < 5040);
     const inPlayground =
       (Math.abs(b.x - playground.x) < playground.w * 0.7 && Math.abs(b.z - playground.z) < playground.d * 0.7) ||
-      (b.x > -2805 && b.x < -2735 && b.z > -980 && b.z < -790); // St Alfred's field
+      // St Alfred's large rectangular field east of the road: kept fully
+      // open (satellite), primary school sits at its southern side.
+      (b.x > -2810 && b.x < -2730 && b.z > -985 && b.z < -785) ||
+      // School/church compound interiors west of the road stay clear of
+      // auto houses; boundaries, gates and flags are built separately.
+      (b.x > -2865 && b.x < -2800 && b.z > -915 && b.z < -855) ||
+      (b.x > -2792 && b.x < -2738 && b.z > -782 && b.z < -738) ||
+      (b.x > -2962 && b.x < -2882 && b.z > -888 && b.z < -802);
     // Entrance Avenue clear corridor: no building centre within 24m of centreline
     const inAvenueCorridor = b.x > -190 && b.x < 480 && Math.abs(b.z - 3620) < 24;
     return !nearLandmark && !nearHouse && !nearRoad && !inPond && !inPlayground && !inRiver && !onBridge && !inLebukhaliRiver && !inAvenueCorridor;
@@ -2832,7 +2938,7 @@ export async function createOsmWorld(scene) {
     if (ponds.some((p) => Math.abs(x - p.x) < p.w * 0.75 && Math.abs(z - p.z) < p.d * 0.75)) return false;
     if (Math.abs(x - playground.x) < playground.w * 0.7 && Math.abs(z - playground.z) < playground.d * 0.7)
       return false;
-    if (x > -2805 && x < -2735 && z > -980 && z < -790) return false; // St Alfred's field
+    if (x > -2810 && x < -2730 && z > -985 && z < -785) return false; // St Alfred's field
     if (x > -190 && x < 480 && Math.abs(z - 3620) < 16) return false; // Entrance Avenue corridor
     if (distToSegments(x, z, riverSegments) < 46) return false;
     return true;
