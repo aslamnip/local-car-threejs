@@ -466,8 +466,24 @@ export function createCar(scene, options = {}) {
   carRoot.add(spray);
   let sprayQuality = 'high';
   let isRaining = false;
+  let currentSeason = 'summer';
 
   scene.add(carRoot);
+
+  // Tire marks: pooled instanced dark quads laid at the rear wheels only on
+  // hard brake / drift / handbrake, fading out over ~25s. One draw call.
+  const MARK_CAP = 600;
+  const markMat = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.55, depthWrite: false });
+  const markInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.32, 1.1).rotateX(-Math.PI / 2), markMat, MARK_CAP);
+  markInst.frustumCulled = false;
+  markInst.renderOrder = 2;
+  const markAge = new Float32Array(MARK_CAP).fill(999);
+  const markDummy = new THREE.Object3D();
+  const markZero = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < MARK_CAP; i++) markInst.setMatrixAt(i, markZero);
+  let markCursor = 0;
+  let markAcc = 0;
+  scene.add(markInst);
 
   // Soft radial contact shadow directly under the car so tires always feel planted on asphalt
   const shadowCanvas = document.createElement('canvas');
@@ -936,10 +952,18 @@ export function createCar(scene, options = {}) {
     // Cones near-invisible on a clear night; only rain/fog makes them show.
     coneMat.opacity += ((headlightsOn ? (isRaining ? 0.02 : 0.005) : 0) - coneMat.opacity) * Math.min(1, dt * 6);
 
-    // Rain spray kicked up behind the rear wheels at speed
-    const spraying = isRaining && sprayQuality === 'high' && Math.abs(state.speed) > 7;
+    // Wheel spray by season/surface: rain = water, winter = snow powder,
+    // off-road = dirt/dust. Low quality sprays half the particles.
+    const sprayMode = currentSeason === 'winter' ? 'snow'
+      : isRaining ? 'rain' : offroad > 0.45 ? 'dirt' : null;
+    const spraying = Boolean(sprayMode) && Math.abs(state.speed) > 7;
     spray.visible = spraying;
     if (spraying) {
+      const look = { rain: [0xcfe4f5, 0.07, 0.22], snow: [0xffffff, 0.1, 0.5], dirt: [0x9a7b52, 0.09, 0.4] }[sprayMode];
+      spray.material.color.setHex(look[0]);
+      spray.material.size = look[1];
+      spray.material.opacity = look[2];
+      sprayGeo.setDrawRange(0, sprayQuality === 'high' ? SPRAY : SPRAY / 2);
       for (let i = 0; i < SPRAY; i++) {
         const j = i * 3;
         sprayPos[j] += sprayVel[j] * dt;
@@ -958,6 +982,39 @@ export function createCar(scene, options = {}) {
       }
       sprayGeo.attributes.position.needsUpdate = true;
     }
+
+    // Lay tire marks only when the tires are really scrubbing: hard brake at
+    // speed, drift, or handbrake. Normal driving leaves nothing.
+    const scrubbing = Math.abs(state.speed) > 8
+      && ((isBraking && Math.abs(state.speed) > 14) || state.drift > 0.35 || input.space);
+    if (scrubbing) {
+      markAcc += Math.abs(state.speed) * dt;
+      if (markAcc > 1.0) {
+        markAcc = 0;
+        const sinH = Math.sin(state.heading), cosH = Math.cos(state.heading);
+        for (const side of [-0.95, 0.95]) {
+          const wx = state.x + cosH * side + sinH * -1.55;
+          const wz = state.z - sinH * side + cosH * -1.55;
+          markDummy.position.set(wx, 0.06, wz);
+          markDummy.rotation.set(0, state.heading, 0);
+          markDummy.scale.set(1, 1, 1);
+          markDummy.updateMatrix();
+          markInst.setMatrixAt(markCursor, markDummy.matrix);
+          markAge[markCursor] = 0;
+          markCursor = (markCursor + 1) % MARK_CAP;
+        }
+        markInst.instanceMatrix.needsUpdate = true;
+      }
+    }
+    // Fade marks over ~25s (shared opacity steps via scale shrink at end of life)
+    let markDirty = false;
+    for (let i = 0; i < MARK_CAP; i++) {
+      if (markAge[i] > 25) continue;
+      markAge[i] += dt;
+      if (markAge[i] > 25) { markInst.setMatrixAt(i, markZero); markDirty = true; }
+    }
+    if (markDirty) markInst.instanceMatrix.needsUpdate = true;
+    markMat.color.setHex(currentSeason === 'winter' ? 0x3a4656 : 0x111111);
 
     return {
       speedKmh: Math.round(Math.abs(state.speed) * 3.6),
@@ -1003,5 +1060,6 @@ export function createCar(scene, options = {}) {
     isModelReady: () => modelReady,
     setGraphicsQuality: (quality) => { sprayQuality = quality; },
     setRaining: (raining) => { isRaining = Boolean(raining); },
+    setSeason: (season) => { currentSeason = season || 'summer'; },
   };
 }

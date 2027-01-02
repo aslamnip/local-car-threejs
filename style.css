@@ -512,7 +512,9 @@ body {
   border: 1px solid var(--glass-border);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  pointer-events: none;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
   z-index: 22;
 }
 

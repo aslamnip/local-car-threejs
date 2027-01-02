@@ -944,7 +944,7 @@ function drawFullMap() {
   ctx.fillStyle='#2563eb';ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,5);ctx.lineTo(-9,10);ctx.closePath();ctx.fill();
   ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.stroke();ctx.restore();
 }
-if (minimapCanvas) minimapCanvas.addEventListener('click', () => { drawFullMap(); fullmapOverlay.classList.remove('hidden'); });
+if (minimapCanvas) { const openMap = (e) => { e.preventDefault(); e.stopPropagation(); drawFullMap(); fullmapOverlay.classList.remove('hidden'); }; minimapCanvas.addEventListener('click', openMap); minimapCanvas.addEventListener('touchend', openMap, { passive: false }); }
 document.getElementById('fullmap-close').addEventListener('click', () => fullmapOverlay.classList.add('hidden'));
 fullmapOverlay.addEventListener('click', (e) => { if (e.target === fullmapOverlay) fullmapOverlay.classList.add('hidden'); });
 
@@ -1227,6 +1227,7 @@ function animate(now) {
     camera.updateProjectionMatrix();
   }
   car.setRaining(env.currentSeason === 'rainy');
+  if (car.setSeason) car.setSeason(env.currentSeason);
   if (postFX && graphicsQuality === 'high') {
     postFX.setBloom(env.isDark ? 0.7 : env.currentSeason === 'rainy' ? 0.6 : 0.42);
     postFX.setVignette(0.4 + speedT * 0.25);

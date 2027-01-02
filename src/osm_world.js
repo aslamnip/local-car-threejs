@@ -4167,6 +4167,14 @@ export async function createOsmWorld(scene) {
     const winter = seasonName === 'winter';
     grassMat.emissive.setHex(winter ? 0x9fb4c8 : 0x33551f);
     grassMat.emissiveIntensity = winter ? 0.55 : 0.85;
+    // Near blades follow the season too (blade texture is green, so tint it):
+    // winter snow-white, autumn yellow-brown, rainy dark green, summer green.
+    const nearTint = { winter: [0xf4f8fc, 0xaebfd2, 0.6], autumn: [0xe0aa4e, 0x6b4a1c, 0.45],
+      rainy: [0x86b884, 0x1e4020, 0.5], summer: [0xffffff, 0x2a4a1c, 0.5] }[seasonName]
+      || [0xffffff, 0x2a4a1c, 0.5];
+    nearGrassMat.color.setHex(nearTint[0]);
+    nearGrassMat.emissive.setHex(nearTint[1]);
+    nearGrassMat.emissiveIntensity = nearTint[2];
     const snow = new THREE.Color(0xf1f5f9);
     fieldChunks.forEach(({ chunk, baseColors }) => {
       if (!baseColors) return;
