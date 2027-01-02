@@ -35,6 +35,7 @@ const speedPill = document.getElementById('speed-pill');
 const speedValueEl = document.getElementById('speed-value');
 const fuelValueEl = document.getElementById('fuel-value');
 const walletValueEl = document.getElementById('wallet-value');
+const damageValueEl = document.getElementById('damage-value');
 const menuWalletEl = document.getElementById('menu-wallet');
 const missionPill = document.getElementById('mission-pill');
 const missionPhaseEl = document.getElementById('mission-phase');
@@ -78,6 +79,17 @@ function setLoadProgress(pct, text) {
 
 setLoadProgress(28, 'Loading Local Map & Roads...');
 
+// Faster start: non-critical work (post-FX compile, play-count network fetch)
+// runs after the first painted frames, when the menu is already interactive,
+// instead of competing with world build / shader compile. World, traffic and
+// modes stay synchronous: Start/mode handlers depend on them immediately.
+function scheduleAfterFirstFrame(fn) {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if ('requestIdleCallback' in window) requestIdleCallback(fn, { timeout: 1500 });
+    else setTimeout(fn, 60);
+  }));
+}
+
 // Create the player car FIRST: its procedural body is visible/drivable
 // immediately and the GLB model starts loading in parallel with the
 // (heavy) world build, instead of only after the world is done — that
@@ -101,17 +113,25 @@ const modes = mapMode === 'osm'
       onFinish: (result) => { audio.stopSiren(); showResult(result); },
     })
   : null;
-window.__game = { car, modes, world, audio, get activeMode() { return activeMode; } };
+window.__game = {
+  car, modes, world, audio,
+  get activeMode() { return activeMode; },
+  get customTarget() { return customTarget; },
+  get achievements() { return achievementState; },
+};
 if (world.setGraphicsQuality) world.setGraphicsQuality(graphicsQuality, world.spawnPoint);
 env.setGraphicsQuality(graphicsQuality);
 weather.setGraphicsQuality(graphicsQuality);
 car.setGraphicsQuality(graphicsQuality);
-createPostFX(renderer, scene, camera).then((fx) => {
-  postFX = fx;
-  if (postFX) {
-    postFX.setSize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
-  }
-  window.__gfx = { quality: graphicsQuality, bloom: Boolean(postFX) && graphicsQuality === 'high', renderer };
+window.__gfx = { quality: graphicsQuality, bloom: false, renderer };
+scheduleAfterFirstFrame(() => {
+  createPostFX(renderer, scene, camera).then((fx) => {
+    postFX = fx;
+    if (postFX) {
+      postFX.setSize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
+    }
+    window.__gfx = { quality: graphicsQuality, bloom: Boolean(postFX) && graphicsQuality === 'high', renderer };
+  }).catch(() => {});
 });
 
 setLoadProgress(92, 'Starting Engine & Shaders...');
@@ -240,7 +260,7 @@ async function loadPlayCount() {
   const local = Number(localStorage.getItem('hd3d_plays') || '1');
   playCountEl.textContent = local.toLocaleString();
 }
-loadPlayCount();
+scheduleAfterFirstFrame(loadPlayCount);
 
 async function incrementPlayCount() {
   if (hasCountedThisSession) return;
@@ -366,6 +386,7 @@ document.getElementById('settings-tab-btn').addEventListener('click', (e) => tog
 document.getElementById('garage-tab-btn').addEventListener('click', (e) => togglePanel(garagePanel, e.currentTarget));
 document.getElementById('wallet-tab-btn').addEventListener('click', () => {
   applyUpgradesToCar();
+  renderAchievements();
   togglePanel(garagePanel, document.getElementById('garage-tab-btn'));
 });
 const soundBtn = document.getElementById('sound-btn');
@@ -418,6 +439,7 @@ startBtn.addEventListener('click', () => {
   else if (modeToStart === 'race' || modeToStart === 'police') missionPill.classList.remove('hidden');
   else missionPill.classList.add('hidden');
   if (mapMode === 'osm') minimapCanvas.classList.remove('hidden');
+  if (customTarget) document.getElementById('gps-pill').classList.remove('hidden');
   touchControls.classList.remove('hidden');
 
   // Auto-enter Landscape Fullscreen on mobile touch devices when starting
@@ -441,6 +463,9 @@ exitBtn.addEventListener('click', () => {
   speedPill.classList.add('hidden');
   missionPill.classList.add('hidden');
   minimapCanvas.classList.add('hidden');
+  document.getElementById('gps-pill').classList.add('hidden');
+  document.getElementById('fullmap-overlay').classList.add('hidden');
+  document.body.classList.remove('photo-mode');
   touchControls.classList.add('hidden');
   Object.keys(input).forEach((k) => {
     input[k] = false;
@@ -528,13 +553,16 @@ const dynamicBtn = document.getElementById('dynamic-btn');
 const graphicsBtn = document.getElementById('graphics-btn');
 
 // Graphics Quality toggle: Low <-> High only (no Medium)
-function applyGraphicsQuality() {
+function applyGraphicsQuality(opts = {}) {
   const isLow = graphicsQuality === 'low';
   renderer.setPixelRatio(isLow ? 1 : Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = !isLow;
   renderer.toneMappingExposure = isLow ? 1.04 : 1.12;
-  scene.traverse((obj) => {
+  // Initial call: renderer/world/env/weather/car were already configured for
+  // this quality above, so skip the whole-scene traverse + material
+  // needsUpdate storm (a real startup hitch) — only label/density sync runs.
+  if (!opts.initial) scene.traverse((obj) => {
     if (obj.isMesh) {
       if (obj.userData.castShadowOrig === undefined) obj.userData.castShadowOrig = obj.castShadow;
       obj.castShadow = isLow ? false : obj.userData.castShadowOrig;
@@ -554,7 +582,7 @@ function applyGraphicsQuality() {
   }
   window.__gfx = { quality: graphicsQuality, bloom: Boolean(postFX) && !isLow, renderer };
 }
-applyGraphicsQuality();
+applyGraphicsQuality({ initial: true });
 
 if (graphicsBtn) {
   graphicsBtn.addEventListener('click', () => {
@@ -648,6 +676,90 @@ function cycleLights() {
   lightsBtn.textContent = `Lights: ${label} (L)`;
 }
 
+// ---- Horn / photo / damage-repair (integration interfaces) ----
+function honkHorn() {
+  audio.playHorn();
+  if (traffic && typeof traffic.honk === 'function') traffic.honk(car.mesh.position);
+}
+const hornBtn = document.getElementById('horn-btn');
+if (hornBtn) hornBtn.addEventListener('click', () => { honkHorn(); hornBtn.blur(); });
+
+function takePhoto() {
+  // preserveDrawingBuffer is false: render once and read the canvas back in
+  // the same synchronous frame, before the browser clears the buffer.
+  document.body.classList.add('photo-mode');
+  let url = '';
+  try {
+    if (postFX && graphicsQuality === 'high') postFX.render();
+    else renderer.render(scene, camera);
+    url = canvas.toDataURL('image/png');
+  } catch {
+    url = '';
+  }
+  if (url) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `local-drive-3d-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  setTimeout(() => {
+    document.body.classList.remove('photo-mode');
+    showToast(url ? '📸 Photo saved (PNG)' : '📸 Photo failed on this device');
+  }, 320);
+}
+const photoBtn = document.getElementById('photo-btn');
+if (photoBtn) photoBtn.addEventListener('click', () => { takePhoto(); photoBtn.blur(); });
+
+// car.state.damage is 0..100 (set by car.js collision code). Repair only at
+// world.workshops (if present) or fuel stations, paid from the wallet.
+function placeXZ(p) {
+  if (!p) return null;
+  const x = p.x !== undefined ? p.x : (p.position && p.position.x);
+  const z = p.z !== undefined ? p.z : (p.position && p.position.z);
+  return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
+}
+function repairPlaces() {
+  const out = [];
+  (world.workshops || []).forEach((w) => {
+    const xz = placeXZ(w);
+    if (xz) out.push({ ...xz, name: w.name || w.label || 'Workshop', icon: '🔧' });
+  });
+  (world.fuelStations || (mapMode === 'osm' ? [{ x: 472, z: -2142, name: 'Mishu Filling Station' }] : [])).forEach((f) => {
+    const xz = placeXZ(f);
+    if (xz) out.push({ ...xz, name: f.name || f.label || 'Fuel station', icon: '⛽' });
+  });
+  return out;
+}
+function currentDamage() {
+  return Math.max(0, Math.min(100, Number(car.state.damage) || 0));
+}
+function repairCost() {
+  return Math.max(5, Math.ceil(currentDamage())); // ৳1 per damage %
+}
+let lastRepairPromptAt = -99;
+function tryRepair() {
+  const dmg = currentDamage();
+  if (dmg <= 0) { showToast('🔧 গাড়ি ঠিক আছে — damage নেই'); return; }
+  const pos = car.mesh.position;
+  const near = repairPlaces().find((p) => Math.hypot(pos.x - p.x, pos.z - p.z) < 32);
+  if (!near) { showToast('🔧 Repair-এর জন্য workshop / ⛽ fuel station-এ যাও (map-এ দেখো)'); return; }
+  const cost = repairCost();
+  if (!missions) { showToast('🔧 Wallet শুধু Real Area map-এ আছে'); return; }
+  if (missions.spendTk(cost)) {
+    car.state.damage = 0;
+    audio.init(); audio.playCashChime();
+    walletValueEl.textContent = `৳${missions.walletTk}`;
+    menuWalletEl.textContent = `৳${missions.walletTk}`;
+    showToast(`🔧 ${near.name}-এ repair হলো — ৳${cost}`);
+  } else {
+    showToast(`🔧 Repair-এ ৳${cost} লাগবে — wallet-এ ৳${missions.walletTk}`);
+  }
+}
+const repairBtn = document.getElementById('repair-btn');
+if (repairBtn) repairBtn.addEventListener('click', () => { tryRepair(); repairBtn.blur(); });
+
 if (missions) {
   hudTaxiBtn.addEventListener('click', () => {
     const next = !missions.taxiEnabled;
@@ -695,7 +807,10 @@ window.addEventListener('keydown', (e) => {
       car.resetPosition();
       break;
     case 'KeyH':
-      audio.playHorn();
+      if (!e.repeat) honkHorn();
+      break;
+    case 'KeyP':
+      if (!e.repeat) takePhoto();
       break;
     case 'KeyM':
       audio.setMuted(!audio.isMuted);
@@ -914,39 +1029,470 @@ function updateCriminalArrow(carPos) {
   criminalArrowEl.classList.remove('hidden');
 }
 
-// ---- Full map overlay ----
+// ---- Custom GPS target (separate from the taxi mission) ----
+// Tapping a place on the full map sets this; the taxi pickup/drop, its route
+// and mission pill are never touched. Route comes from the shared roadGraph
+// (missions.stops are already snapped to reachable roads and preferred).
+let customTarget = null; // { label, x, z, route:[{x,z}], distM, lastRouteAt, lastRouteX, lastRouteZ }
+const gpsPillEl = document.getElementById('gps-pill');
+const gpsTargetEl = document.getElementById('gps-target');
+const gpsDistEl = document.getElementById('gps-dist');
+function formatDist(m) {
+  return m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${Math.round(m)}m`;
+}
+function computeCustomRoute(pos, target) {
+  const straight = Math.hypot(target.x - pos.x, target.z - pos.z);
+  if (roadGraph && typeof roadGraph.shortestPath === 'function') {
+    const path = roadGraph.shortestPath(pos.x, pos.z, target.x, target.z);
+    // shortestPath falls back to a lone target point when the road graph has
+    // no connection (e.g. across the river) — that is NOT reachable.
+    if (!path || path.length <= 1) return straight <= 90 ? [{ x: target.x, z: target.z }] : null;
+    const last = path[path.length - 1];
+    if (Math.hypot(target.x - last.x, target.z - last.z) > 260) return null;
+    const route = path.map((p) => ({ x: p.x, z: p.z }));
+    if (Math.hypot(target.x - last.x, target.z - last.z) > 3) route.push({ x: target.x, z: target.z });
+    return route;
+  }
+  return [{ x: target.x, z: target.z }]; // no graph: straight guide line
+}
+function routeDistanceM(pos, route) {
+  let d = 0;
+  let prev = pos;
+  (route || []).forEach((p) => { d += Math.hypot(p.x - prev.x, p.z - prev.z); prev = p; });
+  return d;
+}
+function updateGpsPill() {
+  const clearBtn = document.getElementById('fullmap-clear-gps');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !customTarget);
+  if (!customTarget) { gpsPillEl.classList.add('hidden'); return; }
+  gpsTargetEl.textContent = customTarget.label;
+  gpsDistEl.textContent = formatDist(customTarget.distM);
+  if (isPlaying) gpsPillEl.classList.remove('hidden');
+}
+function setCustomGpsTarget(place) {
+  const pos = car.mesh.position;
+  const route = computeCustomRoute(pos, place);
+  if (!route) {
+    showToast(`🧭 ${place.label} — reachable road নেই (নদীর ওপারে / disconnected)`);
+    return false;
+  }
+  customTarget = {
+    label: place.label, x: place.x, z: place.z, route,
+    distM: routeDistanceM(pos, route),
+    lastRouteAt: elapsed, lastRouteX: pos.x, lastRouteZ: pos.z,
+  };
+  updateGpsPill();
+  showToast(`🧭 GPS: ${place.label} — ${formatDist(customTarget.distM)} (Taxi mission unchanged)`);
+  drawFullMap();
+  return true;
+}
+function clearCustomGpsTarget(silent) {
+  if (!customTarget) return;
+  customTarget = null;
+  updateGpsPill();
+  if (!silent) showToast('🧭 GPS target cleared');
+  if (!fullmapOverlay.classList.contains('hidden')) drawFullMap();
+}
+function updateCustomGps(pos) {
+  if (!customTarget) return;
+  if (Math.hypot(customTarget.x - pos.x, customTarget.z - pos.z) < 16) {
+    const label = customTarget.label;
+    clearCustomGpsTarget(true);
+    showToast(`🧭 পৌঁছে গেছো: ${label} ✓`);
+    return;
+  }
+  if (elapsed - customTarget.lastRouteAt > 4 ||
+      Math.hypot(pos.x - customTarget.lastRouteX, pos.z - customTarget.lastRouteZ) > 60) {
+    const route = computeCustomRoute(pos, customTarget);
+    if (route) customTarget.route = route;
+    customTarget.lastRouteAt = elapsed;
+    customTarget.lastRouteX = pos.x;
+    customTarget.lastRouteZ = pos.z;
+  }
+  customTarget.distM = routeDistanceM(pos, customTarget.route);
+  const distTxt = formatDist(customTarget.distM);
+  if (gpsDistEl.textContent !== distTxt) gpsDistEl.textContent = distTxt;
+}
+
+// ---- Full map overlay: zoom (pinch/wheel/+−), drag pan, tap-to-GPS ----
 const fullmapOverlay = document.getElementById('fullmap-overlay');
 const fullmapCanvas = document.getElementById('fullmap-canvas');
+const fullmapView = { zoom: 1, cx: null, cz: null }; // centre in world coords
+let fullmapBoundsCache = null;
+function ptsBox(pts) {
+  let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+  pts.forEach((p) => {
+    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+    minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
+  });
+  return { minX, maxX, minZ, maxZ };
+}
+function getFullmapBounds() {
+  if (fullmapBoundsCache) return fullmapBoundsCache;
+  let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+  const roadBoxes = (world.minimapRoads || []).map(({ pts }) => {
+    const b = ptsBox(pts);
+    minX = Math.min(minX, b.minX); maxX = Math.max(maxX, b.maxX);
+    minZ = Math.min(minZ, b.minZ); maxZ = Math.max(maxZ, b.maxZ);
+    return b;
+  });
+  const riverBoxes = (world.minimapRivers || []).map((pts) => ptsBox(pts));
+  const pad = 120;
+  fullmapBoundsCache = {
+    minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad,
+    cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2, roadBoxes, riverBoxes,
+  };
+  return fullmapBoundsCache;
+}
+function clampFullmapView() {
+  const b = getFullmapBounds();
+  fullmapView.zoom = Math.max(1, Math.min(8, fullmapView.zoom));
+  if (fullmapView.cx === null) { fullmapView.cx = b.cx; fullmapView.cz = b.cz; }
+  fullmapView.cx = Math.max(b.minX, Math.min(b.maxX, fullmapView.cx));
+  fullmapView.cz = Math.max(b.minZ, Math.min(b.maxZ, fullmapView.cz));
+}
+function fullmapTransform() {
+  clampFullmapView();
+  const W = fullmapCanvas.width, H = fullmapCanvas.height;
+  const b = getFullmapBounds();
+  const base = Math.min(W / (b.maxX - b.minX), H / (b.maxZ - b.minZ));
+  const scale = base * fullmapView.zoom;
+  return {
+    W, H, scale, cx: fullmapView.cx, cz: fullmapView.cz,
+    X: (x) => W / 2 + (x - fullmapView.cx) * scale,
+    Y: (z) => H / 2 + (z - fullmapView.cz) * scale,
+    invX: (px) => fullmapView.cx + (px - W / 2) / scale,
+    invZ: (py) => fullmapView.cz + (py - H / 2) / scale,
+  };
+}
+function zoomFullmap(factor, px, py) {
+  const t = fullmapTransform();
+  const anchorX = px === undefined ? t.W / 2 : px;
+  const anchorY = py === undefined ? t.H / 2 : py;
+  const wx = t.invX(anchorX), wz = t.invZ(anchorY);
+  fullmapView.zoom = Math.max(1, Math.min(8, fullmapView.zoom * factor));
+  const t2 = fullmapTransform();
+  // Keep the world point under the cursor/fingers fixed while zooming.
+  fullmapView.cx = wx - (anchorX - t2.W / 2) / t2.scale;
+  fullmapView.cz = wz - (anchorY - t2.H / 2) / t2.scale;
+  clampFullmapView();
+  drawFullMap();
+}
+const MAJOR_PLACE_RE = /বাকেরগঞ্জ|লেবুখালী|পায়রা|ব্রিজ|বাজার|মোড়|চৌমাথা|কলেজ|হাসপাতাল|থানা|উপজেলা|bakerganj|lebukhali|payra|bridge|bazar|college|hospital/i;
+function isMajorPlace(l) {
+  if (l.major || l.isMajor) return true;
+  if (typeof l.priority === 'number' && l.priority <= 1) return true;
+  if (['bridge', 'market', 'college', 'hospital', 'town', 'village'].includes(l.type)) return true;
+  return MAJOR_PLACE_RE.test(l.missionName || l.label || '');
+}
 function drawFullMap() {
   if (mapMode !== 'osm' || !fullmapCanvas) return;
   const ctx = fullmapCanvas.getContext('2d');
-  const W = fullmapCanvas.width, H = fullmapCanvas.height;
-  // World bounds from roads
-  let minX=1e9,maxX=-1e9,minZ=1e9,maxZ=-1e9;
-  world.minimapRoads.forEach(({pts})=>pts.forEach(pt=>{minX=Math.min(minX,pt.x);maxX=Math.max(maxX,pt.x);minZ=Math.min(minZ,pt.z);maxZ=Math.max(maxZ,pt.z);}));
-  const pad=120; minX-=pad;maxX+=pad;minZ-=pad;maxZ+=pad;
-  const sc=Math.min(W/(maxX-minX),H/(maxZ-minZ));
-  const ox=(W-(maxX-minX)*sc)/2, oz=(H-(maxZ-minZ)*sc)/2;
-  const X=(x)=>ox+(x-minX)*sc, Y=(z)=>oz+(z-minZ)*sc;
-  ctx.fillStyle='#166534'; ctx.fillRect(0,0,W,H);
-  ctx.strokeStyle='#38bdf8'; ctx.lineWidth=7;
-  (world.minimapRivers||[]).forEach(pts=>{ctx.beginPath();pts.forEach((pt,i)=>i?ctx.lineTo(X(pt.x),Y(pt.z)):ctx.moveTo(X(pt.x),Y(pt.z)));ctx.stroke();});
-  world.minimapRoads.forEach(({pts,isTrunk})=>{ctx.strokeStyle=isTrunk?'#fbbf24':'rgba(226,232,240,.75)';ctx.lineWidth=isTrunk?3.4:1.4;ctx.beginPath();pts.forEach((pt,i)=>i?ctx.lineTo(X(pt.x),Y(pt.z)):ctx.moveTo(X(pt.x),Y(pt.z)));ctx.stroke();});
-  ctx.font='600 15px system-ui'; ctx.textAlign='center';
-  (world.landmarks||[]).filter(l=>l.label).forEach(l=>{ctx.fillStyle=l.color||'#fff';ctx.beginPath();ctx.arc(X(l.x),Y(l.z),4,0,7);ctx.fill();
-    ctx.fillStyle='rgba(255,255,255,.92)';ctx.fillText(l.missionName||l.label,X(l.x),Y(l.z)-8);});
-  (world.fuelStations||[{x:472,z:-2142,name:'Mishu Filling'}]).forEach(f=>{ctx.font='22px system-ui';ctx.fillText('⛽',X(f.x),Y(f.z));ctx.font='600 14px system-ui';ctx.fillStyle='#fde68a';ctx.fillText(f.name||'Fuel',X(f.x),Y(f.z)+20);});
-  if (missions && missions.taxiEnabled) { const t=missions.getActiveTarget(); if(t){ctx.fillStyle='#22c55e';ctx.beginPath();ctx.arc(X(t.x),Y(t.z),9,0,7);ctx.fill();ctx.strokeStyle='#facc15';ctx.lineWidth=3;ctx.stroke();} }
-  if (modes && selectedMode==='police') { const cp=modes.criminalPos; ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(X(cp.x),Y(cp.z),9,0,7);ctx.fill(); }
-  if (modes && selectedMode==='race' && modes.checkpointPos) { const kp=modes.checkpointPos; ctx.fillStyle='#f97316';ctx.beginPath();ctx.arc(X(kp.x),Y(kp.z),9,0,7);ctx.fill(); }
-  const pp=car.mesh.position;
-  ctx.save();ctx.translate(X(pp.x),Y(pp.z));ctx.rotate(-car.state.heading+Math.PI);
-  ctx.fillStyle='#2563eb';ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,5);ctx.lineTo(-9,10);ctx.closePath();ctx.fill();
-  ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.stroke();ctx.restore();
+  const t = fullmapTransform();
+  const { W, H, X, Y } = t;
+  const b = getFullmapBounds();
+  const view = {
+    minX: t.invX(-60), maxX: t.invX(W + 60),
+    minZ: t.invZ(-60), maxZ: t.invZ(H + 60),
+  };
+  const boxInView = (box) => box && box.maxX >= view.minX && box.minX <= view.maxX &&
+    box.maxZ >= view.minZ && box.minZ <= view.maxZ;
+  const inView = (x, z) => x >= view.minX && x <= view.maxX && z >= view.minZ && z <= view.maxZ;
+  ctx.fillStyle = '#166534'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = Math.min(10, 5 + fullmapView.zoom);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  (world.minimapRivers || []).forEach((pts, i) => {
+    if (!boxInView(b.riverBoxes[i])) return;
+    ctx.beginPath();
+    pts.forEach((pt, j) => (j ? ctx.lineTo(X(pt.x), Y(pt.z)) : ctx.moveTo(X(pt.x), Y(pt.z))));
+    ctx.stroke();
+  });
+  (world.minimapRoads || []).forEach(({ pts, isTrunk }, i) => {
+    if (!boxInView(b.roadBoxes[i])) return;
+    ctx.strokeStyle = isTrunk ? '#fbbf24' : 'rgba(226,232,240,.75)';
+    ctx.lineWidth = isTrunk ? Math.min(7, 2.6 + fullmapView.zoom * 0.7) : Math.min(3.6, 1.1 + fullmapView.zoom * 0.35);
+    ctx.beginPath();
+    pts.forEach((pt, j) => (j ? ctx.lineTo(X(pt.x), Y(pt.z)) : ctx.moveTo(X(pt.x), Y(pt.z))));
+    ctx.stroke();
+  });
+  const pp = car.mesh.position;
+  const drawRoute = (route, color, width) => {
+    if (!route || !route.length) return;
+    ctx.beginPath();
+    ctx.moveTo(X(pp.x), Y(pp.z));
+    route.forEach((p) => ctx.lineTo(X(p.x), Y(p.z)));
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = width + 3; ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+  };
+  if (missions && missions.taxiEnabled && missions.getActiveRoute) drawRoute(missions.getActiveRoute(), '#22c55e', 4);
+  if (customTarget) drawRoute(customTarget.route, '#c026d3', 4.5);
+  // Small dots for every named place in view; labels are decluttered below.
+  (world.landmarks || []).forEach((l) => {
+    if (!l.label || !inView(l.x, l.z)) return;
+    ctx.fillStyle = l.color || '#fff';
+    ctx.beginPath(); ctx.arc(X(l.x), Y(l.z), isMajorPlace(l) ? 4.5 : 3, 0, 7); ctx.fill();
+  });
+  // Label declutter: priority target(0) > fuel/workshop(1) > major(2) >
+  // minor(3). Zoomed out only priority <=2 labels show at all; any label
+  // whose box would overlap an already-placed higher-priority label drops.
+  const labelCands = [];
+  const addLabel = (text, x, z, prio, opts = {}) => {
+    if (text && inView(x, z)) labelCands.push({ text, x, z, prio, ...opts });
+  };
+  if (customTarget) addLabel(`🧭 ${customTarget.label}`, customTarget.x, customTarget.z, 0, { color: '#f0abfc', font: '800 16px system-ui', dy: -16 });
+  if (missions && missions.taxiEnabled) {
+    const tg = missions.getActiveTarget();
+    if (tg) addLabel('🎯 Target', tg.x, tg.z, 0, { color: '#86efac', font: '800 15px system-ui', dy: -16 });
+  }
+  if (modes && selectedMode === 'police') addLabel('🔴 Criminal', modes.criminalPos.x, modes.criminalPos.z, 0, { color: '#fca5a5', dy: -16 });
+  if (modes && selectedMode === 'race' && modes.checkpointPos) addLabel('🟠 Checkpoint', modes.checkpointPos.x, modes.checkpointPos.z, 0, { color: '#fdba74', dy: -16 });
+  repairPlaces().forEach((p) => addLabel(`${p.icon} ${p.name}`, p.x, p.z, 1, { color: '#fde68a', dy: 18 }));
+  (world.landmarks || []).forEach((l) => {
+    if (!l.label) return;
+    const major = isMajorPlace(l);
+    addLabel(l.missionName || l.label, l.x, l.z, major ? 2 : 3, {
+      color: major ? '#ffffff' : 'rgba(255,255,255,.88)',
+      font: major ? '700 15px system-ui' : '600 13px system-ui', dy: -10,
+    });
+  });
+  labelCands.sort((a, c) => a.prio - c.prio);
+  const placed = [];
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  labelCands.forEach((c) => {
+    if (fullmapView.zoom < 1.55 && c.prio > 2) return; // major places only, zoomed out
+    ctx.font = c.font || '700 14px system-ui';
+    const w = ctx.measureText(c.text).width + 8;
+    const h = 19;
+    const px = X(c.x), py = Y(c.z) + (c.dy || -10);
+    if (px < -w / 2 || px > W + w / 2 || py < 0 || py > H) return;
+    const box = { x1: px - w / 2, x2: px + w / 2, y1: py - h / 2, y2: py + h / 2 };
+    if (placed.some((o) => box.x1 < o.x2 + 3 && box.x2 > o.x1 - 3 && box.y1 < o.y2 + 2 && box.y2 > o.y1 - 2)) return;
+    placed.push(box);
+    ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3;
+    ctx.strokeText(c.text, px, py);
+    ctx.fillStyle = c.color || '#fff';
+    ctx.fillText(c.text, px, py);
+  });
+  const marker = (x, z, fill, ring) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath(); ctx.arc(X(x), Y(z), 9, 0, 7); ctx.fill();
+    ctx.strokeStyle = ring; ctx.lineWidth = 3; ctx.stroke();
+  };
+  if (customTarget) marker(customTarget.x, customTarget.z, '#c026d3', '#ffffff');
+  if (missions && missions.taxiEnabled) { const tg = missions.getActiveTarget(); if (tg) marker(tg.x, tg.z, '#22c55e', '#facc15'); }
+  if (modes && selectedMode === 'police') marker(modes.criminalPos.x, modes.criminalPos.z, '#ef4444', '#ffffff');
+  if (modes && selectedMode === 'race' && modes.checkpointPos) marker(modes.checkpointPos.x, modes.checkpointPos.z, '#f97316', '#ffffff');
+  ctx.save(); ctx.translate(X(pp.x), Y(pp.z)); ctx.rotate(-car.state.heading + Math.PI);
+  ctx.fillStyle = '#2563eb'; ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(9, 10); ctx.lineTo(0, 5); ctx.lineTo(-9, 10); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore();
 }
+function mapTapPlaces() {
+  const out = [];
+  const push = (label, x, z) => {
+    if (!label || !Number.isFinite(x) || !Number.isFinite(z)) return;
+    if (out.some((p) => p.label === label && Math.hypot(p.x - x, p.z - z) < 90)) return;
+    out.push({ label, x, z });
+  };
+  // Reachable, road-snapped mission stops first so their coords win dedupe.
+  if (missions && missions.stops) missions.stops.forEach((s) => push(s.label, s.x, s.z));
+  repairPlaces().forEach((p) => push(p.name, p.x, p.z));
+  (world.landmarks || []).forEach((l) => { if (l.label) push(l.missionName || l.label, l.x, l.z); });
+  return out;
+}
+function handleFullMapTap(px, py) {
+  const t = fullmapTransform();
+  const wx = t.invX(px), wz = t.invZ(py);
+  let best = null;
+  mapTapPlaces().forEach((p) => {
+    const screenD = Math.hypot((p.x - wx) * t.scale, (p.z - wz) * t.scale);
+    if (!best || screenD < best.screenD) best = { ...p, screenD };
+  });
+  if (best && best.screenD <= 64) { setCustomGpsTarget(best); return; }
+  // No named place near the tap: offer the nearest road point instead.
+  if (roadGraph && roadGraph.nodes && typeof roadGraph.nearestNode === 'function') {
+    const node = roadGraph.nodes[roadGraph.nearestNode(wx, wz)];
+    if (node && Math.hypot((node.x - wx) * t.scale, (node.z - wz) * t.scale) <= 90) {
+      setCustomGpsTarget({ label: 'Custom point', x: node.x, z: node.z });
+      return;
+    }
+  }
+  showToast('🧭 একটা জায়গার নামের উপর tap করো (zoom করে নাও)');
+}
+// Pointer interaction: 1-finger/mouse drag pans, 2-finger pinch zooms,
+// wheel zooms at cursor, a short still tap sets the GPS target.
+const fullmapPointers = new Map();
+let fullmapDownAt = 0, fullmapDownX = 0, fullmapDownY = 0, fullmapMoved = 0, fullmapPinched = false;
+let fullmapPinchDist = 0;
+function fullmapPointerPos(e) {
+  const rect = fullmapCanvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left) * (fullmapCanvas.width / rect.width),
+    y: (e.clientY - rect.top) * (fullmapCanvas.height / rect.height),
+  };
+}
+if (fullmapCanvas) {
+  fullmapCanvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { fullmapCanvas.setPointerCapture(e.pointerId); } catch {}
+    const p = fullmapPointerPos(e);
+    fullmapPointers.set(e.pointerId, p);
+    if (fullmapPointers.size === 1) {
+      fullmapDownAt = performance.now(); fullmapDownX = p.x; fullmapDownY = p.y;
+      fullmapMoved = 0; fullmapPinched = false;
+    } else if (fullmapPointers.size === 2) {
+      fullmapPinched = true;
+      const [a, c] = [...fullmapPointers.values()];
+      fullmapPinchDist = Math.hypot(a.x - c.x, a.y - c.y);
+    }
+  });
+  fullmapCanvas.addEventListener('pointermove', (e) => {
+    if (!fullmapPointers.has(e.pointerId)) return;
+    const prev = fullmapPointers.get(e.pointerId);
+    const p = fullmapPointerPos(e);
+    fullmapPointers.set(e.pointerId, p);
+    const t = fullmapTransform();
+    if (fullmapPointers.size === 1) {
+      const dx = p.x - prev.x, dy = p.y - prev.y;
+      fullmapMoved = Math.max(fullmapMoved, Math.hypot(p.x - fullmapDownX, p.y - fullmapDownY));
+      if (fullmapMoved > 4) {
+        fullmapView.cx -= dx / t.scale;
+        fullmapView.cz -= dy / t.scale;
+        clampFullmapView();
+        drawFullMap();
+      }
+    } else if (fullmapPointers.size === 2) {
+      const [a, c] = [...fullmapPointers.values()];
+      const dist = Math.hypot(a.x - c.x, a.y - c.y);
+      const midX = (a.x + c.x) / 2, midY = (a.y + c.y) / 2;
+      if (fullmapPinchDist > 0 && dist > 0) zoomFullmap(dist / fullmapPinchDist, midX, midY);
+      fullmapPinchDist = dist;
+    }
+  });
+  const endFullmapPointer = (e) => {
+    const wasSingle = fullmapPointers.size === 1 && fullmapPointers.has(e.pointerId);
+    const p = fullmapPointerPos(e);
+    fullmapPointers.delete(e.pointerId);
+    if (fullmapPointers.size < 2) fullmapPinchDist = 0;
+    fullmapMoved = Math.max(fullmapMoved, Math.hypot(p.x - fullmapDownX, p.y - fullmapDownY));
+    if (wasSingle && !fullmapPinched && fullmapMoved <= 18 &&
+        performance.now() - fullmapDownAt < 700) {
+      handleFullMapTap(p.x, p.y);
+    }
+  };
+  fullmapCanvas.addEventListener('pointerup', endFullmapPointer);
+  fullmapCanvas.addEventListener('pointercancel', (e) => {
+    fullmapPointers.delete(e.pointerId);
+    fullmapPinchDist = 0;
+  });
+  fullmapCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const p = fullmapPointerPos(e);
+    zoomFullmap(Math.exp(-e.deltaY * 0.0016), p.x, p.y);
+  }, { passive: false });
+}
+document.getElementById('fullmap-zoom-in').addEventListener('click', () => zoomFullmap(1.45));
+document.getElementById('fullmap-zoom-out').addEventListener('click', () => zoomFullmap(1 / 1.45));
+document.getElementById('fullmap-recenter').addEventListener('click', () => {
+  fullmapView.cx = car.mesh.position.x;
+  fullmapView.cz = car.mesh.position.z;
+  fullmapView.zoom = Math.max(fullmapView.zoom, 2.4);
+  clampFullmapView();
+  drawFullMap();
+});
+document.getElementById('fullmap-clear-gps').addEventListener('click', () => clearCustomGpsTarget(false));
+document.getElementById('gps-clear').addEventListener('click', () => clearCustomGpsTarget(false));
 if (minimapCanvas) { const openMap = (e) => { e.preventDefault(); e.stopPropagation(); drawFullMap(); fullmapOverlay.classList.remove('hidden'); }; minimapCanvas.addEventListener('click', openMap); minimapCanvas.addEventListener('touchend', openMap, { passive: false }); }
 document.getElementById('fullmap-close').addEventListener('click', () => fullmapOverlay.classList.add('hidden'));
 fullmapOverlay.addEventListener('click', (e) => { if (e.target === fullmapOverlay) fullmapOverlay.classList.add('hidden'); });
+
+// ---- Achievements (persisted in localStorage) ----
+const ACHIEVEMENTS_KEY = 'ld3d_achievements_v1';
+let achievementState = { unlocked: {}, totalDistanceM: 0, visited: [] };
+try {
+  const saved = JSON.parse(localStorage.getItem(ACHIEVEMENTS_KEY) || '{}');
+  achievementState = {
+    unlocked: saved.unlocked || {},
+    totalDistanceM: Number(saved.totalDistanceM) || 0,
+    visited: Array.isArray(saved.visited) ? saved.visited : [],
+  };
+} catch {}
+const visitedPlaces = new Set(achievementState.visited);
+function saveAchievements() {
+  achievementState.visited = [...visitedPlaces];
+  try { localStorage.setItem(ACHIEVEMENTS_KEY, JSON.stringify(achievementState)); } catch {}
+}
+function achievementDefs() {
+  return [
+    { id: 'bridge', name: '🌉 First Payra Bridge crossing', progress: achievementState.unlocked.bridge ? 'Done' : 'Cross z>4200' },
+    { id: 'dist100', name: '🛣 100 km total driving', progress: `${Math.min(100, achievementState.totalDistanceM / 1000).toFixed(1)}/100 km` },
+    { id: 'places10', name: '📍 Visit 10 named places', progress: `${Math.min(10, visitedPlaces.size)}/10` },
+  ];
+}
+function renderAchievements() {
+  const list = document.getElementById('achievements-list');
+  if (!list) return;
+  list.textContent = '';
+  achievementDefs().forEach((def) => {
+    const row = document.createElement('div');
+    row.className = `achievement-row${achievementState.unlocked[def.id] ? ' done' : ''}`;
+    const name = document.createElement('span');
+    name.textContent = `${achievementState.unlocked[def.id] ? '✅' : '⬜'} ${def.name}`;
+    const prog = document.createElement('span');
+    prog.className = 'achievement-progress';
+    prog.textContent = def.progress;
+    row.append(name, prog);
+    list.appendChild(row);
+  });
+}
+function unlockAchievement(id) {
+  if (achievementState.unlocked[id]) return;
+  achievementState.unlocked[id] = Date.now();
+  saveAchievements();
+  renderAchievements();
+  const def = achievementDefs().find((d) => d.id === id);
+  showToast(`🏆 Achievement unlocked: ${def ? def.name : id}`);
+}
+let achPrevPos = null;
+let achLastPlaceCheckAt = -1;
+let achLastSaveAt = -1;
+function updateAchievements(pos) {
+  if (achPrevPos) {
+    const step = Math.hypot(pos.x - achPrevPos.x, pos.z - achPrevPos.z);
+    if (step > 0 && step < 80) achievementState.totalDistanceM += step; // ignore teleports/resets
+  }
+  achPrevPos = { x: pos.x, z: pos.z };
+  if (achievementState.totalDistanceM >= 100000) unlockAchievement('dist100');
+  if (!achievementState.unlocked.bridge && pos.z > 4200) {
+    // Bridge corridor: on/near the trunk highway, or near a bridge landmark.
+    const onTrunk = roadGraph && typeof roadGraph.isTrunkMid === 'function' && roadGraph.isTrunkMid(pos.x, pos.z);
+    const nearBridge = (world.landmarks || []).some((l) =>
+      (l.type === 'bridge' || /ব্রিজ|bridge/i.test(l.missionName || l.label || '')) &&
+      Math.hypot(l.x - pos.x, l.z - pos.z) < 220);
+    if (onTrunk || nearBridge || mapMode !== 'osm') unlockAchievement('bridge');
+  }
+  if (elapsed - achLastPlaceCheckAt > 0.5) {
+    achLastPlaceCheckAt = elapsed;
+    let changed = false;
+    (world.landmarks || []).forEach((l) => {
+      if (!l.label) return;
+      const name = l.missionName || l.label;
+      if (!visitedPlaces.has(name) && Math.hypot(l.x - pos.x, l.z - pos.z) < 55) {
+        visitedPlaces.add(name);
+        changed = true;
+      }
+    });
+    if (changed) {
+      saveAchievements();
+      renderAchievements();
+      if (visitedPlaces.size >= 10) unlockAchievement('places10');
+    }
+  }
+  if (elapsed - achLastSaveAt > 10) {
+    achLastSaveAt = elapsed;
+    saveAchievements();
+  }
+}
+renderAchievements();
 
 // Off-road factor: distance to nearest road segment (cached, sampled)
 let offroadCache = { at: -1, val: 0 };
@@ -1059,6 +1605,35 @@ function drawMinimap(carPos, heading) {
     minimapCtx.stroke();
   }
 
+  // Custom GPS route/marker (purple, independent of the taxi route above).
+  // Marker clamps to the minimap edge when the target is off-view.
+  if (customTarget) {
+    if (customTarget.route && customTarget.route.length) {
+      minimapCtx.strokeStyle = '#e879f9';
+      minimapCtx.lineWidth = 3;
+      minimapCtx.beginPath();
+      minimapCtx.moveTo(cx, cy);
+      customTarget.route.forEach((wp) => minimapCtx.lineTo(toMapX(wp.x), toMapY(wp.z)));
+      minimapCtx.stroke();
+    }
+    const gx = Math.max(8, Math.min(w - 8, toMapX(customTarget.x)));
+    const gy = Math.max(8, Math.min(h - 8, toMapY(customTarget.z)));
+    minimapCtx.fillStyle = '#c026d3';
+    minimapCtx.beginPath();
+    minimapCtx.arc(gx, gy, 5, 0, Math.PI * 2);
+    minimapCtx.fill();
+    minimapCtx.strokeStyle = '#ffffff';
+    minimapCtx.lineWidth = 2;
+    minimapCtx.stroke();
+  }
+  (world.workshops || []).forEach((ws) => {
+    const xz = placeXZ(ws);
+    if (!xz || !inView(xz.x, xz.z)) return;
+    minimapCtx.font = '11px system-ui';
+    minimapCtx.textAlign = 'center';
+    minimapCtx.fillText('🔧', toMapX(xz.x), toMapY(xz.z));
+  });
+
   if (modes && selectedMode === 'police' && (modes.state === 'running' || modes.state === 'countdown')) {
     const cp = modes.criminalPos;
     const pulse = 5 + Math.sin(performance.now() / 160) * 2;
@@ -1107,6 +1682,9 @@ function drawMinimap(carPos, heading) {
 let lastTime = performance.now();
 let elapsed = 0;
 let lastMinimapAt = -1;
+let lastFullmapAt = -1;
+let bumpShake = 0; // speed-breaker camera shake, decays each frame
+const breakerHitAt = new Map();
 let lastRefuelAt = -99;
 let lastFuelWarnAt = -99;
 let nearPlaceCache = { name: '', x: Infinity, z: Infinity, at: -1 };
@@ -1151,9 +1729,61 @@ function animate(now) {
   audio.update(carInfo.speedKmh, input.up, carInfo.isBraking, isPlaying, env.currentSeason, carInfo.offroad || 0);
   world.updateWorld(dt, elapsed, carInfo.position);
   if (world.updateGrass) world.updateGrass(carInfo.position.x, carInfo.position.z, graphicsQuality, elapsed);
-  env.update(carInfo.position);
+  env.update(carInfo.position, elapsed, dynamicMode);
   weather.update(dt, carInfo.position, elapsed);
   updateCamera(dt, carInfo.position, carInfo.heading);
+
+  // Speed breakers (world.speedBreakers [{x,z}]): fast hit = bounce. Signal
+  // car.js via car.state.bump=1 when it exposes that state, and always run a
+  // short local camera shake so the bump is visible either way.
+  if (isPlaying && Array.isArray(world.speedBreakers) && carInfo.speedKmh > 28) {
+    for (let i = 0; i < world.speedBreakers.length; i++) {
+      const sb = world.speedBreakers[i];
+      const sbx = sb.x !== undefined ? sb.x : (sb.position && sb.position.x);
+      const sbz = sb.z !== undefined ? sb.z : (sb.position && sb.position.z);
+      if (!Number.isFinite(sbx) || !Number.isFinite(sbz)) continue;
+      if (Math.abs(carInfo.position.x - sbx) > 4.5 || Math.abs(carInfo.position.z - sbz) > 4.5) continue;
+      if (Math.hypot(carInfo.position.x - sbx, carInfo.position.z - sbz) < 4.5 &&
+          elapsed - (breakerHitAt.get(i) || -99) > 1.2) {
+        breakerHitAt.set(i, elapsed);
+        bumpShake = Math.min(1, (carInfo.speedKmh - 20) / 55);
+        if ('bump' in car.state) car.state.bump = 1;
+        break;
+      }
+    }
+  }
+  if (bumpShake > 0.01) {
+    camera.position.y += Math.sin(elapsed * 52) * 0.16 * bumpShake;
+    camera.rotation.z += Math.sin(elapsed * 47) * 0.02 * bumpShake;
+    bumpShake *= Math.exp(-6 * dt);
+    if (typeof car.state.bump === 'number' && car.state.bump > 0) {
+      car.state.bump = Math.max(0, car.state.bump - dt * 3);
+    }
+  }
+
+  if (isPlaying) {
+    updateAchievements(carInfo.position);
+    updateCustomGps(carInfo.position);
+    // Repair prompt (never auto-spends): near workshop/fuel, damaged, slow.
+    const dmg = currentDamage();
+    if (damageValueEl) {
+      setText(damageValueEl, dmg > 0 ? `• 🔧${Math.round(dmg)}%` : '');
+      damageValueEl.classList.toggle('hidden', dmg <= 0);
+    }
+    if (repairBtn) setText(repairBtn, dmg > 0 ? `🔧 ৳${repairCost()}` : '🔧 Repair');
+    if (dmg > 0 && carInfo.speedKmh < 25 && elapsed - lastRepairPromptAt > 20) {
+      const nearRepair = repairPlaces().find((p) =>
+        Math.hypot(carInfo.position.x - p.x, carInfo.position.z - p.z) < 32);
+      if (nearRepair) {
+        lastRepairPromptAt = elapsed;
+        showToast(`🔧 ${nearRepair.name}: damage ${Math.round(dmg)}% — Repair button-এ ৳${repairCost()}-এ ঠিক হবে`);
+      }
+    }
+    if (!fullmapOverlay.classList.contains('hidden') && elapsed - lastFullmapAt > 0.3) {
+      lastFullmapAt = elapsed;
+      drawFullMap();
+    }
+  }
 
   // Refuel at marked fuel stations: cost scales with missing fuel, not punishing
   if (mapMode === 'osm' && isPlaying && car.state.fuel < 92 && elapsed - lastRefuelAt > 4) {
@@ -1248,12 +1878,6 @@ requestAnimationFrame(animate);
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  });
-}
-
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    scheduleAfterFirstFrame(() => navigator.serviceWorker.register('./sw.js').catch(() => {}));
   });
 }

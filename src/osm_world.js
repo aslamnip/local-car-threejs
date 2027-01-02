@@ -1327,6 +1327,62 @@ function createBoardTexture(text, bg = '#b91c1c', fg = '#ffffff') {
   return tex;
 }
 
+// Cheap water ripple normal map (procedural, tileable sine heightfield).
+// Animated by scrolling its offset in updateWorld: moving specular/normal
+// shimmer + envMap sky reflection, no reflection render target (Low-safe).
+function createWaterNormalTexture() {
+  const S = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = S; canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(S, S);
+  const height = (x, y) => {
+    const u = (x / S) * Math.PI * 2;
+    const v = (y / S) * Math.PI * 2;
+    return Math.sin(u * 3 + Math.sin(v * 2) * 1.4)
+      + Math.sin(v * 4 + Math.sin(u * 3) * 1.1) * 0.7
+      + Math.sin((u + v) * 6) * 0.35;
+  };
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const dx = height((x + 1) % S, y) - height((x - 1 + S) % S, y);
+      const dy = height(x, (y + 1) % S) - height(x, (y - 1 + S) % S);
+      const inv = 1 / Math.hypot(dx * 0.55, dy * 0.55, 1);
+      const i = (y * S + x) * 4;
+      img.data[i] = (-dx * 0.55 * inv * 0.5 + 0.5) * 255;
+      img.data[i + 1] = (-dy * 0.55 * inv * 0.5 + 0.5) * 255;
+      img.data[i + 2] = (inv * 0.5 + 0.5) * 255;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  return tex;
+}
+
+// Green junction direction board: place name on top, destination lines
+// (with computed arrows) below. Mesh texture, Bangla text.
+function createDirectionSignTexture(place, lines) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 640; canvas.height = 320;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#065f46'; ctx.fillRect(0, 0, 640, 320);
+  ctx.lineWidth = 10; ctx.strokeStyle = '#ffffff'; ctx.strokeRect(8, 8, 624, 304);
+  ctx.fillStyle = '#fde68a';
+  ctx.font = 'bold 46px "Noto Sans Bengali", "Segoe UI", sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(place, 320, 52, 590);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 54px "Noto Sans Bengali", "Segoe UI", sans-serif';
+  lines.forEach((ln, i) => ctx.fillText(ln, 320, 142 + i * 82, 590));
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  return tex;
+}
+
 // Single grass-blade alpha texture for near-player cross planes
 function createBladeTexture() {
   const rand = seededRand(31337);
@@ -1468,22 +1524,37 @@ export async function createOsmWorld(scene) {
     metalness: 0.04,
     envMapIntensity: 0.7,
   });
+  // Cheap sky reflection: low roughness + moderate metalness + high
+  // envMapIntensity (High has the PMREM sky env; Low has none, so metalness
+  // stays moderate and the sky-blue colour + sun specular carry it there).
+  // Scrolling ripple normal map (updateWorld) gives the moving shimmer.
+  const waterNormalTex = createWaterNormalTexture();
   const waterMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0284c7,
-    roughness: 0.12,
-    metalness: 0.15,
-    clearcoat: 0.9,
-    transparent: true,
-    opacity: 0.92,
-  });
-  // Dedicated vibrant blue material for village ponds so they stay unmistakably blue
-  const pondWaterMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0ea5e9,
-    roughness: 0.08,
-    metalness: 0.12,
+    color: 0x2f7fb8, // sky-reflection blue (season tint applied by environment)
+    roughness: 0.06,
+    metalness: 0.35,
     clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.9,
+    specularIntensity: 1.2,
+    normalMap: waterNormalTex,
+    normalScale: new THREE.Vector2(0.55, 0.55),
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.94,
+  });
+  // Dedicated vibrant sky-blue material for village ponds (same shimmer)
+  const pondWaterMat = new THREE.MeshPhysicalMaterial({
+    color: 0x38b6e8,
+    roughness: 0.05,
+    metalness: 0.25,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.6,
+    specularIntensity: 1.2,
+    normalMap: waterNormalTex,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    transparent: true,
+    opacity: 0.94,
   });
 
   const roadSegments = [];
@@ -3889,6 +3960,275 @@ export async function createOsmWorld(scene) {
     flavourCounts.fuelStations = fuelStations.length;
   }
 
+  // --- Junction direction signs, speed breakers, motor workshops ---
+  // Signs/workshops sit roadside-clear (offset past the asphalt edge and
+  // clearSpot-checked against every road centreline); breakers sit ON
+  // village (non-trunk) roads near schools/bazaars. Interfaces for main:
+  // world.speedBreakers [{x,z,r}], world.workshops [{x,z,name}].
+  const speedBreakers = [];
+  const workshops = [];
+  {
+    const trunkSegKeys2 = new Set();
+    const trunkSegList = [];
+    trunkPaths.forEach((pts) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        trunkSegKeys2.add(
+          `${pts[i].x.toFixed(1)},${pts[i].z.toFixed(1)},${pts[i + 1].x.toFixed(1)},${pts[i + 1].z.toFixed(1)}`
+        );
+        trunkSegList.push({ x1: pts[i].x, z1: pts[i].z, x2: pts[i + 1].x, z2: pts[i + 1].z });
+      }
+    });
+    const isTrunkSeg = (s) => trunkSegKeys2.has(
+      `${s.x1.toFixed(1)},${s.z1.toFixed(1)},${s.x2.toFixed(1)},${s.z2.toFixed(1)}`
+    );
+    const placedRoadside = []; // signs/workshops keep apart from each other
+
+    // Best roadside spot near an anchor: sample points along nearby road
+    // segments, offset perpendicular past the asphalt edge, nearest first,
+    // first one passing clearSpot wins. rotY faces the road.
+    function roadsideCandidate(anchor, { offLocal, offTrunk, clearRoad, clearLm, maxDist }) {
+      const cands = [];
+      for (const s of roadSegments) {
+        const vx = s.x2 - s.x1;
+        const vz = s.z2 - s.z1;
+        const len = Math.hypot(vx, vz);
+        if (len < 6) continue;
+        let t = ((anchor.x - s.x1) * vx + (anchor.z - s.z1) * vz) / (len * len);
+        t = Math.max(0, Math.min(1, t));
+        const nearD = Math.hypot(anchor.x - (s.x1 + vx * t), anchor.z - (s.z1 + vz * t));
+        if (nearD > maxDist) continue;
+        const dx = vx / len;
+        const dz = vz / len;
+        const off = isTrunkSeg(s) ? offTrunk : offLocal;
+        for (const along of [0, 20, -20, 42, -42, 68, -68]) {
+          const tt = t + along / len;
+          if (tt < 0.02 || tt > 0.98) continue;
+          const px = s.x1 + vx * tt;
+          const pz = s.z1 + vz * tt;
+          for (const side of [1, -1]) {
+            const x = px + -dz * side * off;
+            const z = pz + dx * side * off;
+            cands.push({
+              x, z, rotY: Math.atan2(px - x, pz - z),
+              anchorDist: Math.hypot(x - anchor.x, z - anchor.z),
+            });
+          }
+        }
+      }
+      cands.sort((a, b) => a.anchorDist - b.anchorDist);
+      let tested = 0;
+      for (const c of cands) {
+        if (c.anchorDist > maxDist + 30 || tested > 260) break;
+        if (placedRoadside.some((p) => Math.hypot(p.x - c.x, p.z - c.z) < 20)) continue;
+        tested++;
+        if (clearSpot(c.x, c.z, clearRoad, clearLm)) return c;
+      }
+      return null;
+    }
+
+    // Arrow for a destination as seen by a driver facing the board:
+    // board front (+Z local) faces the road, so the viewer looks along
+    // rotY+PI; left/right/straight from that viewpoint.
+    function dirArrow(spot, dest) {
+      const view = spot.rotY + Math.PI;
+      const fx = Math.sin(view);
+      const fz = Math.cos(view);
+      const dx = dest.x - spot.x;
+      const dz = dest.z - spot.z;
+      const d = Math.hypot(dx, dz) || 1;
+      const fwd = (dx * fx + dz * fz) / d;
+      const left = (dx * fz - dz * fx) / d; // viewer-left component
+      if (Math.abs(left) > 0.55 && Math.abs(left) > Math.abs(fwd)) return left > 0 ? '←' : '→';
+      return '↑';
+    }
+
+    const signPoleMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.55, roughness: 0.45 });
+    const junctions = [
+      { place: 'লক্ষীপাশা মোড়', x: 640, z: 110, dests: [['বাকেরগঞ্জ', 260, -3040], ['আতাকাঠি', -640, -28]] },
+      { place: 'আতাকাঠি স্ট্যান্ড', x: -640, z: -28, dests: [['লক্ষীপাশা', 640, 110], ['পাদ্রিশিবপুর', -2849, -1383]] },
+      { place: 'ভরপাশা বটতলা', x: 535, z: -1843, dests: [['বাকেরগঞ্জ', 260, -3040], ['লক্ষীপাশা', 640, 110]] },
+      { place: 'বাকেরগঞ্জ চৌমাথা', x: 272, z: -2995, dests: [['লক্ষীপাশা', 640, 110], ['লেবুখালী', 507, 4764]] },
+      { place: 'দাদুর হাট মোড়', x: 640, z: 2255, dests: [['লেবুখালী', 507, 4764], ['লক্ষীপাশা', 640, 110]] },
+      { place: 'পাদ্রিশিবপুর বাজার', x: -2849, z: -1383, dests: [['আতাকাঠি', -640, -28], ['বাকেরগঞ্জ', 260, -3040]] },
+    ];
+    let junctionSigns = 0;
+    junctions.forEach((j) => {
+      const spot = roadsideCandidate(j, {
+        offLocal: 8.8, offTrunk: 11.2, clearRoad: 8.2, clearLm: 13, maxDist: 130,
+      });
+      if (!spot) return;
+      const lines = j.dests.map(([name, dx, dz]) => `${name} ${dirArrow(spot, { x: dx, z: dz })}`);
+      const g = new THREE.Group();
+      [-2.6, 2.6].forEach((px) => {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 4.4, 7), signPoleMat);
+        pole.position.set(px, 2.2, 0);
+        g.add(pole);
+      });
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(6.8, 3.0, 0.14),
+        new THREE.MeshStandardMaterial({
+          map: createDirectionSignTexture(j.place, lines), roughness: 0.55,
+        })
+      );
+      board.position.set(0, 3.9, 0);
+      board.castShadow = true;
+      g.add(board);
+      placeProp(g, spot, 0.5, 880);
+      placedRoadside.push(spot);
+      junctionSigns++;
+    });
+    flavourCounts.junctionSigns = junctionSigns;
+
+    // Speed breakers: centre of the nearest village road to each
+    // school/bazaar anchor, spaced apart, clear of trunk junctions.
+    const breakerAnchors = [
+      ...bazaarAnchors,
+      ...landmarks.filter((lm) => lm.type === 'school'),
+    ];
+    const breakerSpots = []; // {x,z,heading}
+    breakerAnchors.forEach((anchor) => {
+      if (breakerSpots.length >= 12) return;
+      let best = null;
+      for (const s of roadSegments) {
+        if (isTrunkSeg(s)) continue;
+        const vx = s.x2 - s.x1;
+        const vz = s.z2 - s.z1;
+        const lenSq = vx * vx + vz * vz;
+        if (lenSq < 36) continue;
+        let t = ((anchor.x - s.x1) * vx + (anchor.z - s.z1) * vz) / lenSq;
+        t = Math.max(0.06, Math.min(0.94, t));
+        const px = s.x1 + vx * t;
+        const pz = s.z1 + vz * t;
+        const d = Math.hypot(px - anchor.x, pz - anchor.z);
+        if (d > 85 || (best && d >= best.d)) continue;
+        best = { x: px, z: pz, d, heading: Math.atan2(vx, vz) };
+      }
+      if (!best) return;
+      if (inNagarOrBridge(best.x, best.z)) return;
+      if (best.x > -190 && best.x < 480 && Math.abs(best.z - 3620) < 16) return; // Entrance Avenue
+      if (distToSegments(best.x, best.z, trunkSegList) < 16) return; // not at a trunk junction
+      if (breakerSpots.some((b) => Math.hypot(b.x - best.x, b.z - best.z) < 220)) return;
+      breakerSpots.push(best);
+    });
+    if (breakerSpots.length) {
+      // One instanced striped bump: alternating yellow/black blocks across
+      // the village-road width, aligned to each road's heading.
+      const STRIPES = 7;
+      const stripeGeo = new THREE.BoxGeometry(0.92, 0.18, 0.9);
+      const stripeMat = new THREE.MeshStandardMaterial({ roughness: 0.75 });
+      const stripeInst = new THREE.InstancedMesh(stripeGeo, stripeMat, breakerSpots.length * STRIPES);
+      const stripeColors = [new THREE.Color(0xfacc15), new THREE.Color(0x1f2937)];
+      let si = 0;
+      breakerSpots.forEach((b) => {
+        const cosH = Math.cos(b.heading);
+        const sinH = Math.sin(b.heading);
+        for (let k = 0; k < STRIPES; k++) {
+          const across = (k - (STRIPES - 1) / 2) * 0.94;
+          dummy.position.set(b.x + cosH * across, 0.17, b.z - sinH * across);
+          dummy.rotation.set(0, b.heading, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          stripeInst.setMatrixAt(si, dummy.matrix);
+          stripeInst.setColorAt(si, stripeColors[k % 2]);
+          si++;
+        }
+        speedBreakers.push({ x: Math.round(b.x * 10) / 10, z: Math.round(b.z * 10) / 10, r: 3.4 });
+      });
+      if (stripeInst.instanceColor) stripeInst.instanceColor.needsUpdate = true;
+      stripeInst.receiveShadow = true;
+      stripeInst.userData.viewDist = 720;
+      worldGroup.add(stripeInst);
+      chunkDetailMeshes.push(stripeInst);
+    }
+    flavourCounts.speedBreakers = speedBreakers.length;
+
+    // Motor workshops (repair points): open-front shed + signboard,
+    // roadside near bazaars. world.workshops is the repair interface.
+    function buildWorkshop(name) {
+      const g = new THREE.Group();
+      const apron = new THREE.Mesh(
+        new THREE.PlaneGeometry(11.5, 9.5),
+        new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.95 })
+      );
+      apron.rotation.x = -Math.PI / 2;
+      apron.position.set(0, 0.035, 1.6);
+      apron.receiveShadow = true;
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 });
+      const back = new THREE.Mesh(new THREE.BoxGeometry(9.2, 3.4, 0.18), wallMat);
+      back.position.set(0, 1.7, -3.4);
+      back.castShadow = true;
+      [-4.55, 4.55].forEach((px) => {
+        const side = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.4, 6.8), wallMat);
+        side.position.set(px, 1.7, 0);
+        side.castShadow = true;
+        g.add(side);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.7, 7), signPoleMat);
+        post.position.set(px, 1.85, 3.35);
+        g.add(post);
+      });
+      const dark = new THREE.Mesh(
+        new THREE.PlaneGeometry(8.8, 3.2),
+        new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 1 })
+      );
+      dark.position.set(0, 1.6, -3.28);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.14, 7.9), propTinMat);
+      roof.position.set(0, 3.85, 0);
+      roof.rotation.x = 0.1;
+      roof.castShadow = true;
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(7.6, 1.5, 0.14),
+        new THREE.MeshStandardMaterial({
+          map: createBoardTexture('🔧 মোটর ওয়ার্কশপ', '#7c2d12'), roughness: 0.6,
+        })
+      );
+      board.position.set(0, 4.75, 3.2);
+      board.castShadow = true;
+      // Tyre stack + oil drums + work bench inside the open front
+      const tyreMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.9 });
+      for (let i = 0; i < 3; i++) {
+        const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.17, 8, 18), tyreMat);
+        tyre.rotation.x = Math.PI / 2;
+        tyre.position.set(-3.4, 0.2 + i * 0.36, 1.9);
+        tyre.castShadow = true;
+        g.add(tyre);
+      }
+      [[3.6, 0x1d4ed8], [4.35, 0xb91c1c]].forEach(([px, col]) => {
+        const drum = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.32, 0.32, 0.92, 12),
+          new THREE.MeshStandardMaterial({ color: col, roughness: 0.55, metalness: 0.35 })
+        );
+        drum.position.set(px, 0.46, 2.1);
+        drum.castShadow = true;
+        g.add(drum);
+      });
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.85, 0.8), propWoodMat);
+      bench.position.set(0.6, 0.43, -2.4);
+      bench.castShadow = true;
+      const sign = createSignboardSprite(name, '#7c2d12', '#fed7aa');
+      sign.position.set(0, 7.0, 0);
+      g.add(apron, back, dark, roof, board, bench, sign);
+      return g;
+    }
+    [
+      { name: 'ভাই ভাই মোটর ওয়ার্কশপ', anchor: { x: 640, z: 110 } },
+      { name: 'বাকেরগঞ্জ অটো ওয়ার্কশপ', anchor: { x: 260, z: -3040 } },
+      { name: 'ভরপাশা মোটর গ্যারেজ', anchor: { x: 535, z: -1843 } },
+    ].forEach(({ name, anchor }) => {
+      const spot = roadsideCandidate(anchor, {
+        offLocal: 14.5, offTrunk: 17.5, clearRoad: 12.5, clearLm: 25, maxDist: 190,
+      });
+      if (!spot) return;
+      placeProp(buildWorkshop(name), spot, 4.6, 920);
+      placedRoadside.push(spot);
+      workshops.push({
+        x: Math.round(spot.x * 10) / 10,
+        z: Math.round(spot.z * 10) / 10,
+        name,
+      });
+    });
+    flavourCounts.workshops = workshops.length;
+  }
+
   // --- Near-player grass blades (cross planes, wind sway) ---
   // World-anchored cells: blades are deterministic per 10m cell, so a cell's
   // grass always sits in exactly the same spots. Only cells entering the
@@ -4204,6 +4544,13 @@ export async function createOsmWorld(scene) {
   let lastCloudLayout = -1;
   function updateWorld(dt, elapsed, carPos) {
     windUniforms.uTime.value = elapsed;
+    // Water shimmer: scroll the shared ripple normal map + breathe the
+    // reflection strength. Two uniform writes/frame, no extra passes.
+    waterNormalTex.offset.set((elapsed * 0.016) % 1, (elapsed * 0.010) % 1);
+    const shimmer = 0.5 + 0.5 * Math.sin(elapsed * 0.8);
+    waterMat.envMapIntensity = 1.65 + shimmer * 0.5;
+    pondWaterMat.envMapIntensity = 1.4 + shimmer * 0.4;
+    waterMat.normalScale.setScalar(0.45 + shimmer * 0.2);
     // Clouds drift slowly: relayout ~8x/s, not every frame (matrix upload).
     if (elapsed - lastCloudLayout > 0.12) {
       lastCloudLayout = elapsed;
@@ -4242,6 +4589,9 @@ export async function createOsmWorld(scene) {
     localRoadMat,
     facadeMats: facadeMaterials,
     waterMat,
+    pondWaterMat,
+    speedBreakers, // [{x,z,r}] village-road bumps near schools/bazaars
+    workshops, // [{x,z,name}] repair points (roadside, signboarded)
     foliageMat,
     grassMat,
     flowerInst,

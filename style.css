@@ -600,7 +600,7 @@ body {
   .top-right-actions {
     top: 10px;
     right: 10px;
-    max-width: 175px;
+    max-width: 245px;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 5px;
@@ -625,11 +625,12 @@ body {
     padding: 5px 8px;
   }
   .minimap {
-    top: 76px;
+    top: 112px;
     right: 10px;
     width: 100px;
     height: 100px;
   }
+  .gps-pill { top: 76px; left: 10px; max-width: 185px; font-size: 11px; }
 }
 
 @media (pointer: coarse), (max-width: 768px) {
@@ -735,3 +736,23 @@ body {
 .race-route-group{margin:2px 0 8px}
 #car-controls .pill-btn.owned{border-color:#22c55e}
 .minimap{cursor:pointer}
+
+/* Full-map zoom/pan/tap-GPS, custom GPS pill, photo mode, achievements */
+#fullmap-canvas{touch-action:none;cursor:grab}
+#fullmap-canvas:active{cursor:grabbing}
+.fullmap-head{flex-wrap:wrap;gap:6px}
+.fullmap-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.fullmap-tools .action-btn{flex:0 0 auto;padding:7px 12px}
+.fullmap-tool{min-width:40px;font-size:15px;line-height:1}
+.gps-pill{position:fixed;top:92px;left:16px;max-width:280px;padding:6px 8px 6px 12px;border-radius:10px;border:1px solid rgba(216,180,254,.65);background:rgba(59,7,100,.82);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;gap:8px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:25}
+.gps-clear{border:none;background:rgba(255,255,255,.16);color:#fff;border-radius:999px;width:22px;height:22px;cursor:pointer;font-weight:800;line-height:1}
+.damage-value{color:#fca5a5}
+.achievements-list{display:flex;flex-direction:column;gap:5px;font-size:12px}
+.achievement-row{display:flex;justify-content:space-between;gap:10px;padding:7px 9px;border-radius:8px;border:1px solid var(--glass-border);background:rgba(255,255,255,.06);color:var(--text-muted)}
+.achievement-row.done{color:#bbf7d0;border-color:rgba(74,222,128,.55);background:rgba(34,197,94,.16)}
+.achievement-progress{font-variant-numeric:tabular-nums;white-space:nowrap}
+/* Photo mode: HUD is DOM (never in the canvas PNG), hide it briefly anyway
+   so the capture moment / any screenshot is clean. */
+body.photo-mode .speed-pill,body.photo-mode .mission-pill,body.photo-mode .gps-pill,
+body.photo-mode .top-right-actions,body.photo-mode .minimap,body.photo-mode .touch-controls,
+body.photo-mode .criminal-arrow,body.photo-mode .toast{visibility:hidden !important}

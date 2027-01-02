@@ -59,6 +59,25 @@ const TIME_PRESETS = {
   },
 };
 
+// Deep-dusk target the evening preset sinks toward in Dynamic mode only.
+// Night itself always uses the approved night preset above, unchanged.
+const DUSK_DEEP = {
+  sunPos: new THREE.Vector3(-195, 9, -95),
+  sunColor: 0xff5a1f,
+  sunIntensity: 1.25,
+  hemiSky: 0x8a5a7a,
+  hemiGround: 0x2a2138,
+  hemiIntensity: 0.52,
+  skyTop: 0x171233,
+  skyHorizon: 0xc7511f,
+  fogColor: 0xa85f38,
+  starsOpacity: 0.65,
+};
+
+// Main cycles Dynamic presets every 65s; the sun arcs across one phase.
+const DYNAMIC_PHASE_SECONDS = 65;
+const DYNAMIC_NEXT = { morning: 'day', day: 'evening' };
+
 const SEASON_PRESETS = {
   summer: {
     groundColor: 0x4c8a42,
@@ -80,7 +99,7 @@ const SEASON_PRESETS = {
     windStrength: 1.5,
     waterColor: 0x1e3a5f,
     roadRoughness: 0.45,
-    fogMultiplier: 1.35,
+    fogMultiplier: 1.55,
     weather: 'snow',
     grip: 0.76,
   },
@@ -240,6 +259,33 @@ export function createEnvironment(scene, world, weather, car, renderer) {
   let currentTime = 'day';
   let currentSeason = 'summer';
 
+  // Dynamic-mode sun arc state (manual presets never touch these).
+  let dynamicPhaseStart = null;
+  let dynamicPhaseTime = null;
+  let wasDynamic = false;
+  const _sunPos = new THREE.Vector3();
+  const _cA = new THREE.Color();
+  const _cB = new THREE.Color();
+
+  function lerpHex(target, aHex, bHex, f) {
+    _cA.setHex(aHex);
+    _cB.setHex(bHex);
+    target.copy(_cA).lerp(_cB, f);
+  }
+
+  // Fog density for a time preset in the current season. Winter is foggier
+  // overall and much foggier on a winter morning; winter night keeps its
+  // previous density so the approved night look does not change.
+  function fogDensityFor(timeKey) {
+    const t = TIME_PRESETS[timeKey];
+    const s = SEASON_PRESETS[currentSeason];
+    if (currentSeason === 'winter') {
+      if (timeKey === 'night') return t.fogDensity * 1.35;
+      if (timeKey === 'morning') return t.fogDensity * s.fogMultiplier * 1.5;
+    }
+    return t.fogDensity * s.fogMultiplier;
+  }
+
   function applySettings() {
     const t = TIME_PRESETS[currentTime];
     const s = SEASON_PRESETS[currentSeason];
@@ -251,7 +297,8 @@ export function createEnvironment(scene, world, weather, car, renderer) {
     skyUniforms.sunDir.value.copy(t.sunPos).normalize();
 
     fog.color.setHex(t.fogColor);
-    fog.density = t.fogDensity * s.fogMultiplier;
+    fog.density = fogDensityFor(currentTime);
+    sunLight.shadow.normalBias = 0;
     starMat.opacity = t.starsOpacity;
 
     // Lights
@@ -307,6 +354,8 @@ export function createEnvironment(scene, world, weather, car, renderer) {
   function setTime(timeName) {
     if (!TIME_PRESETS[timeName]) return;
     currentTime = timeName;
+    dynamicPhaseStart = null;
+    dynamicPhaseTime = null;
     applySettings();
   }
 
@@ -316,13 +365,81 @@ export function createEnvironment(scene, world, weather, car, renderer) {
     applySettings();
   }
 
-  function update(carPos) {
+  // update(carPos, elapsed, dynamicMode): with dynamicMode on, the sun
+  // slowly arcs from the current preset toward the next one across the
+  // phase, so shadow direction/length keep changing and evening sinks
+  // into deep dusk. Night is left exactly on its approved preset.
+  // Old one-argument calls and manual presets behave as before.
+  function update(carPos, elapsed = 0, dynamicMode = false) {
     const t = TIME_PRESETS[currentTime];
     skyMesh.position.copy(carPos);
     stars.position.copy(carPos);
 
-    const sunDir = t.sunPos.clone().normalize();
-    sunDisc.position.copy(carPos).addScaledVector(sunDir, 900);
+    _sunPos.copy(t.sunPos);
+
+    if (dynamicMode && currentTime !== 'night' && Number.isFinite(elapsed)) {
+      if (!wasDynamic || dynamicPhaseTime !== currentTime ||
+          dynamicPhaseStart === null || elapsed < dynamicPhaseStart) {
+        dynamicPhaseStart = elapsed;
+        dynamicPhaseTime = currentTime;
+      }
+      const progress = Math.min(1, Math.max(0,
+        (elapsed - dynamicPhaseStart) / DYNAMIC_PHASE_SECONDS));
+      const nextKey = DYNAMIC_NEXT[currentTime];
+      const to = nextKey ? TIME_PRESETS[nextKey] : DUSK_DEEP;
+      // Day holds its colours for the first half, then dusk deepens;
+      // morning warms up and evening deepens across the whole phase.
+      const rawMix = currentTime === 'day'
+        ? Math.min(1, Math.max(0, (progress - 0.5) / 0.5))
+        : progress;
+      const mix = rawMix * rawMix * (3 - 2 * rawMix); // smoothstep
+
+      // Sun arc: direction lerps preset -> next, kept at a fixed distance
+      // so elevation (shadow length) and azimuth (shadow direction) drift
+      // continuously instead of jumping at the preset switch.
+      _sunPos.copy(t.sunPos).lerp(to.sunPos, progress).normalize()
+        .multiplyScalar(210);
+      // Grazing dusk light needs more normal bias or shadows acne.
+      const elevation = _sunPos.y / 210;
+      sunLight.shadow.normalBias = 0.03 + Math.max(0, 0.35 - elevation) * 0.3;
+
+      lerpHex(skyUniforms.topColor.value, t.skyTop, to.skyTop, mix);
+      lerpHex(skyUniforms.horizonColor.value, t.skyHorizon, to.skyHorizon, mix);
+      lerpHex(skyUniforms.sunColor.value, t.sunColor, to.sunColor, mix);
+      lerpHex(fog.color, t.fogColor, to.fogColor, mix);
+      fog.density = nextKey
+        ? fogDensityFor(currentTime) +
+          (fogDensityFor(nextKey) - fogDensityFor(currentTime)) * mix
+        : fogDensityFor(currentTime) * (1 + 0.3 * progress);
+      starMat.opacity = t.starsOpacity + (to.starsOpacity - t.starsOpacity) * mix;
+
+      lerpHex(sunLight.color, t.sunColor, to.sunColor, mix);
+      const sunIntensity = t.sunIntensity +
+        (to.sunIntensity - t.sunIntensity) * mix;
+      sunLight.intensity = currentSeason === 'rainy' ? sunIntensity * 0.6 : sunIntensity;
+      lerpHex(hemiLight.color, t.hemiSky, to.hemiSky, mix);
+      lerpHex(hemiLight.groundColor, t.hemiGround, to.hemiGround, mix);
+      hemiLight.intensity = t.hemiIntensity +
+        (to.hemiIntensity - t.hemiIntensity) * mix;
+      lerpHex(sunDiscMat.color, t.sunColor, to.sunColor, mix);
+
+      // Street lamps / lit windows fade in as dynamic day turns to dusk
+      // (evening/night presets already switch them fully on).
+      if (currentTime === 'day') {
+        const lamp = Math.min(1, Math.max(0, (mix - 0.7) / 0.3));
+        world.bulbMat.emissiveIntensity = 3.4 * lamp;
+        (world.facadeMats || []).forEach((mat) => {
+          mat.emissiveIntensity = 1.25 * lamp;
+        });
+      }
+    } else if (wasDynamic && !dynamicMode) {
+      // Back to manual: restore the exact preset look.
+      applySettings();
+    }
+    wasDynamic = Boolean(dynamicMode);
+
+    skyUniforms.sunDir.value.copy(_sunPos).normalize();
+    sunDisc.position.copy(carPos).addScaledVector(skyUniforms.sunDir.value, 900);
 
     // Moon: fixed in the south-east night sky (~39 deg elevation), no clock in game
     const showMoon = currentTime === 'night' || currentTime === 'evening';
@@ -332,7 +449,7 @@ export function createEnvironment(scene, world, weather, car, renderer) {
     }
 
     // Keep shadow frustum centered around the car
-    sunLight.position.copy(carPos).add(t.sunPos);
+    sunLight.position.copy(carPos).add(_sunPos);
     sunLight.target.position.copy(carPos);
     sunLight.target.updateMatrixWorld();
   }

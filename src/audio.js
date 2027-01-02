@@ -11,6 +11,9 @@ export function createAudio() {
   let noiseBuffer = null;
   let rainGain = null;
   let rainSource = null;
+  let rainLowGain = null; // low body under the rain hiss
+  let windGain = null; // soft village wind
+  let leavesGain = null; // faint leaves rustle over the wind
   let isMuted = false;
   let lastCrashTime = 0;
   let sirenOsc = null;
@@ -109,6 +112,53 @@ export function createAudio() {
     rainFilter.connect(rainGain);
     rainGain.connect(ctx.destination);
     rainSource.start();
+
+    // Ambient village layer (noise only: no azan, bird or animal sounds).
+    // Rain gets a low rumble body; otherwise a soft wind with a faint
+    // leaves rustle on top. Gains are driven by update()'s season.
+    const rainLowSource = ctx.createBufferSource();
+    rainLowSource.buffer = noiseBuffer;
+    rainLowSource.loop = true;
+    rainLowSource.playbackRate.value = 0.5;
+    const rainLowFilter = ctx.createBiquadFilter();
+    rainLowFilter.type = 'lowpass';
+    rainLowFilter.frequency.value = 650;
+    rainLowGain = ctx.createGain();
+    rainLowGain.gain.value = 0;
+    rainLowSource.connect(rainLowFilter);
+    rainLowFilter.connect(rainLowGain);
+    rainLowGain.connect(masterCompressor);
+    rainLowSource.start();
+
+    const windSource = ctx.createBufferSource();
+    windSource.buffer = noiseBuffer;
+    windSource.loop = true;
+    windSource.playbackRate.value = 0.7;
+    const windFilter = ctx.createBiquadFilter();
+    windFilter.type = 'lowpass';
+    windFilter.frequency.value = 420;
+    windFilter.Q.value = 0.4;
+    windGain = ctx.createGain();
+    windGain.gain.value = 0;
+    windSource.connect(windFilter);
+    windFilter.connect(windGain);
+    windGain.connect(masterCompressor);
+    windSource.start();
+
+    const leavesSource = ctx.createBufferSource();
+    leavesSource.buffer = noiseBuffer;
+    leavesSource.loop = true;
+    leavesSource.playbackRate.value = 1.35;
+    const leavesFilter = ctx.createBiquadFilter();
+    leavesFilter.type = 'bandpass';
+    leavesFilter.frequency.value = 2800;
+    leavesFilter.Q.value = 0.45;
+    leavesGain = ctx.createGain();
+    leavesGain.gain.value = 0;
+    leavesSource.connect(leavesFilter);
+    leavesFilter.connect(leavesGain);
+    leavesGain.connect(masterCompressor);
+    leavesSource.start();
   }
 
   // offroad (optional, 0..1): engine load + roughness noise off tarmac.
@@ -120,6 +170,9 @@ export function createAudio() {
       engineGain.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
       if (engineNoiseGain) engineNoiseGain.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
       if (rainGain) rainGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+      if (rainLowGain) rainLowGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+      if (windGain) windGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+      if (leavesGain) leavesGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
       return;
     }
 
@@ -154,9 +207,31 @@ export function createAudio() {
       engineNoiseFilter.frequency.setTargetAtTime(320 + speedKmh * 6 + rough * 180, now, 0.1);
     }
 
+    // Ambient: rain noise in the rainy season, soft village wind/leaves
+    // otherwise. Slow combined-sine gusts keep it from sounding looped.
+    const gust = 0.75 + 0.25 * Math.sin(now * 0.13) +
+      0.15 * Math.sin(now * 0.041 + 1.7);
     if (rainGain) {
       const targetRain = season === 'rainy' ? 0.35 : 0;
       rainGain.gain.setTargetAtTime(targetRain, now, 0.25);
+    }
+    if (rainLowGain) {
+      rainLowGain.gain.setTargetAtTime(season === 'rainy' ? 0.07 : 0, now, 0.3);
+    }
+    if (windGain) {
+      const baseWind = season === 'winter' ? 0.06
+        : season === 'autumn' ? 0.048
+        : season === 'rainy' ? 0.042
+        : 0.034; // summer
+      const speedWind = Math.min(1, speedKmh / 120) * 0.018;
+      windGain.gain.setTargetAtTime((baseWind + speedWind) * gust, now, 0.4);
+    }
+    if (leavesGain) {
+      const baseLeaves = season === 'autumn' ? 0.024
+        : season === 'winter' ? 0.006
+        : season === 'rainy' ? 0.008
+        : 0.012; // summer
+      leavesGain.gain.setTargetAtTime(baseLeaves * gust, now, 0.4);
     }
 
     if (isBraking && speedKmh > 40 && Math.random() < 0.22) {
@@ -288,6 +363,9 @@ export function createAudio() {
       engineGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
       if (engineNoiseGain) engineNoiseGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
       if (rainGain) rainGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+      if (rainLowGain) rainLowGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+      if (windGain) windGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+      if (leavesGain) leavesGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
     }
   }
 
@@ -296,6 +374,9 @@ export function createAudio() {
     if (engineGain) engineGain.gain.setValueAtTime(0, ctx.currentTime);
     if (engineNoiseGain) engineNoiseGain.gain.setValueAtTime(0, ctx.currentTime);
     if (rainGain) rainGain.gain.setValueAtTime(0, ctx.currentTime);
+    if (rainLowGain) rainLowGain.gain.setValueAtTime(0, ctx.currentTime);
+    if (windGain) windGain.gain.setValueAtTime(0, ctx.currentTime);
+    if (leavesGain) leavesGain.gain.setValueAtTime(0, ctx.currentTime);
     if (ctx.state === 'running') {
       ctx.suspend().catch(() => {});
     }

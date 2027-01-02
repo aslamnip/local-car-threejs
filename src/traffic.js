@@ -8,6 +8,8 @@ import { buildTrunkPath } from './roadgraph.js';
 //   rider): play-test vehicles, sparse and easily removable.
 // Vehicles only exist near the player; far ones despawn/teleport ahead.
 // Even fewer in Race/Police mode and on Low graphics.
+// Behaviour: brake/stop when the player is close ahead in the same lane;
+// honk(playerPos) makes nearby vehicles pull aside + slow briefly.
 
 function box(w, h, d, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -161,11 +163,23 @@ export function createTraffic(scene, trunkPaths = [], graph = null) {
   const vehicles = [];
   let densityScale = 1; // mode/quality multiplier (race/police/low => fewer)
 
+  // Rear brake light per vehicle (own material so it can flare on braking)
+  const brakeLightZ = { bus: -4.86, easybike: -1.34, honda: -0.78, bicycle: -0.72 };
   function addVehicle(kind, mesh, speed, radius) {
+    const brakeMat = new THREE.MeshStandardMaterial({
+      color: 0x7f1d1d, emissive: 0xff1e1e, emissiveIntensity: 0.25,
+    });
+    const brakeLight = new THREE.Mesh(
+      new THREE.BoxGeometry(kind === 'bus' ? 1.7 : 0.42, 0.14, 0.07), brakeMat
+    );
+    brakeLight.position.set(0, kind === 'bus' ? 1.0 : 0.62, brakeLightZ[kind] || -1);
+    mesh.add(brakeLight);
     mesh.visible = false;
     scene.add(mesh);
     const v = {
       kind, mesh, speed, radius, x: 0, z: 0,
+      cruiseSpeed: speed, curSpeed: speed, braking: false,
+      yieldT: 0, yieldSide: 1, lateral: 0, brakeMat,
       dist: Math.random() * Math.max(1, trunk.total),
       dir: Math.random() < 0.5 ? 1 : -1,
       node: null, target: null, prevNode: null, heading: 0, active: false,
@@ -196,6 +210,13 @@ export function createTraffic(scene, trunkPaths = [], graph = null) {
   function placeBusNear(v, player) {
     const base = trunk.nearestDist(player.x, player.z);
     v.dist = base + v.dir * (200 + Math.random() * 180);
+    v.curSpeed = v.cruiseSpeed;
+    v.lateral = 0;
+    v.yieldT = 0;
+    const s = trunk.sample(v.dist);
+    const lane = v.dir > 0 ? 3.6 : -3.6;
+    v.x = s.x + -s.dirZ * lane;
+    v.z = s.z + s.dirX * lane;
     v.active = true;
     v.mesh.visible = true;
   }
@@ -208,13 +229,65 @@ export function createTraffic(scene, trunkPaths = [], graph = null) {
     v.z = node.z;
     v.target = null;
     v.prevNode = null;
+    v.curSpeed = v.cruiseSpeed;
+    v.lateral = 0;
+    v.yieldT = 0;
     v.active = true;
     v.mesh.visible = true;
+  }
+
+  // Player velocity estimate (for "player ahead but pulling away" checks)
+  let prevPlayer = null;
+  const playerVel = { x: 0, z: 0 };
+
+  // Target speed for one vehicle: cruise, slowed by honk-yield, and
+  // braked to a stop when the player is close ahead in the same lane.
+  // fwd = unit heading vector. Also eases the pull-aside lateral offset.
+  function driveSpeed(v, dt, playerPos, fwdX, fwdZ) {
+    let target = v.cruiseSpeed;
+    v.braking = false;
+    if (v.yieldT > 0) {
+      v.yieldT -= dt;
+      target = Math.min(target, v.cruiseSpeed * 0.35);
+    }
+    const yieldAmount = v.kind === 'bus' ? 1.6 : v.kind === 'easybike' ? 1.5 : 1.15;
+    const lateralGoal = v.yieldT > 0 ? v.yieldSide * yieldAmount : 0;
+    v.lateral += (lateralGoal - v.lateral) * Math.min(1, dt * 1.9);
+    if (Math.abs(v.lateral) < 0.01) v.lateral = 0;
+
+    const toX = playerPos.x - v.x;
+    const toZ = playerPos.z - v.z;
+    const ahead = toX * fwdX + toZ * fwdZ;
+    const latRight = toX * fwdZ - toZ * fwdX; // player offset to vehicle's right
+    const stopGap = v.radius + 4.4; // centre-to-centre gap when stopped
+    const brakeDist = stopGap + 10 + v.curSpeed * 1.25;
+    const playerAlong = playerVel.x * fwdX + playerVel.z * fwdZ;
+    const pullingAway = playerAlong > v.curSpeed + 1.5 && ahead > stopGap;
+    if (!pullingAway && ahead > -1 && ahead < brakeDist
+      && Math.abs(latRight - v.lateral) < 2.1 + v.radius * 0.45) {
+      const t = Math.max(0, Math.min(1, (ahead - stopGap) / (brakeDist - stopGap)));
+      target = Math.min(target, v.cruiseSpeed * t);
+      v.braking = target < v.curSpeed - 0.4 || target < 0.5;
+    }
+    // Accelerate gently, brake firmly (buses a touch softer).
+    const rate = target < v.curSpeed ? (v.kind === 'bus' ? 5.5 : 7.5) : 3.2;
+    const dv = target - v.curSpeed;
+    v.curSpeed += Math.max(-rate * dt, Math.min(rate * dt, dv));
+    if (v.curSpeed < 0.02 && target < 0.02) v.curSpeed = 0;
+    v.brakeMat.emissiveIntensity = v.braking ? 2.6 : 0.25;
+    return v.curSpeed;
   }
 
   function update(dt, playerPos) {
     const obstacles = [];
     if (!playerPos) return obstacles;
+    if (prevPlayer && dt > 0) {
+      const vx = (playerPos.x - prevPlayer.x) / dt;
+      const vz = (playerPos.z - prevPlayer.z) / dt;
+      // Teleport guard: ignore impossible jumps
+      if (Math.hypot(vx, vz) < 85) { playerVel.x = vx; playerVel.z = vz; }
+    }
+    prevPlayer = { x: playerPos.x, z: playerPos.z };
     const cap = maxActive();
     let activeCount = 0;
     for (const v of vehicles) {
@@ -239,12 +312,18 @@ export function createTraffic(scene, trunkPaths = [], graph = null) {
       }
 
       if (v.kind === 'bus') {
-        v.dist += v.dir * v.speed * dt;
+        const s0 = trunk.sample(v.dist);
+        const fwdX = s0.dirX * v.dir;
+        const fwdZ = s0.dirZ * v.dir;
+        // v.x/v.z still hold last frame's lane position for the brake check
+        driveSpeed(v, dt, playerPos, fwdX, fwdZ);
+        v.dist += v.dir * v.curSpeed * dt;
         if (v.dist < 60 || v.dist > trunk.total - 60) v.dir *= -1;
         const s = trunk.sample(v.dist);
         const lane = v.dir > 0 ? 3.6 : -3.6;
-        v.x = s.x + -s.dirZ * lane;
-        v.z = s.z + s.dirX * lane;
+        // Lane centre + pull-aside offset along the vehicle's right vector
+        v.x = s.x + -s.dirZ * lane + s.dirZ * v.dir * v.lateral;
+        v.z = s.z + s.dirX * lane + -s.dirX * v.dir * v.lateral;
         v.mesh.position.set(v.x, 0.14, v.z);
         v.mesh.rotation.y = Math.atan2(s.dirX * v.dir, s.dirZ * v.dir);
       } else if (graph) {
@@ -282,30 +361,76 @@ export function createTraffic(scene, trunkPaths = [], graph = null) {
         const dx = t.x - v.x;
         const dz = t.z - v.z;
         const d = Math.hypot(dx, dz);
+        // Brake/yield against the direction of travel (path position v.x/v.z;
+        // the pull-aside offset only shifts the rendered mesh, never the path)
+        const travelX = d > 0.01 ? dx / d : Math.sin(v.heading);
+        const travelZ = d > 0.01 ? dz / d : Math.cos(v.heading);
+        driveSpeed(v, dt, playerPos, travelX, travelZ);
         if (d < 2.5) {
           v.prevNode = v.node;
           v.node = v.target;
           v.target = null;
-        } else {
-          const step = Math.min(d, v.speed * dt);
+        } else if (v.curSpeed > 0) {
+          const step = Math.min(d, v.curSpeed * dt);
           v.x += (dx / d) * step;
           v.z += (dz / d) * step;
           const targetHeading = Math.atan2(dx, dz);
           let dh = targetHeading - v.heading;
           while (dh > Math.PI) dh -= Math.PI * 2;
           while (dh < -Math.PI) dh += Math.PI * 2;
-          v.heading += dh * Math.min(1, dt * 4);
+          v.heading += dh * Math.min(1, dt * 4 * Math.min(1, v.curSpeed / 3 + 0.15));
         }
-        v.mesh.position.set(v.x, 0.14, v.z);
+        // Rendered position = path + pull-aside along the right vector
+        const rightX = Math.cos(v.heading);
+        const rightZ = -Math.sin(v.heading);
+        v.renderX = v.x + rightX * v.lateral;
+        v.renderZ = v.z + rightZ * v.lateral;
+        v.mesh.position.set(v.renderX, 0.14, v.renderZ);
         v.mesh.rotation.y = v.heading;
       }
-      if (dPlayer < 130) obstacles.push(v);
+      if (dPlayer < 130) {
+        obstacles.push({
+          x: v.renderX !== undefined && v.kind !== 'bus' ? v.renderX : v.x,
+          z: v.renderZ !== undefined && v.kind !== 'bus' ? v.renderZ : v.z,
+          radius: v.radius, kind: v.kind,
+        });
+      }
     }
     return obstacles;
   }
 
+  // Horn: nearby active vehicles pull aside (away from the player) and
+  // slow to ~35% cruise for ~2.6s, then ease back. Returns how many yielded.
+  function honk(playerPos) {
+    if (!playerPos) return 0;
+    let yielded = 0;
+    for (const v of vehicles) {
+      if (!v.active) continue;
+      const toX = playerPos.x - v.x;
+      const toZ = playerPos.z - v.z;
+      const range = v.kind === 'bus' ? 58 : 44;
+      if (Math.hypot(toX, toZ) > range) continue;
+      let fwdX;
+      let fwdZ;
+      if (v.kind === 'bus') {
+        const s = trunk.sample(v.dist);
+        fwdX = s.dirX * v.dir;
+        fwdZ = s.dirZ * v.dir;
+      } else {
+        fwdX = Math.sin(v.heading);
+        fwdZ = Math.cos(v.heading);
+      }
+      const latRight = toX * fwdZ - toZ * fwdX;
+      v.yieldSide = latRight > 0.6 ? -1 : 1; // move away from the player's side
+      v.yieldT = 2.6;
+      yielded++;
+    }
+    return yielded;
+  }
+
   return {
     update,
+    honk,
     vehicles,
     setDensity(mode, quality) {
       densityScale = 1;

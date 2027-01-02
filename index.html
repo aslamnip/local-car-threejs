@@ -153,6 +153,10 @@
           </div>
         </div>
         <div class="control-group">
+          <label class="group-label">🏆 Achievements</label>
+          <div id="achievements-list" class="achievements-list">Loading…</div>
+        </div>
+        <div class="control-group">
           <label class="group-label">Garage Upgrades</label>
           <div class="upgrade-grid" id="upgrade-controls">
             <button type="button" class="pill-btn" data-upgrade="engine" data-cost="50">Engine 280 (৳50)</button>
@@ -165,7 +169,7 @@
       <button type="button" id="start-btn" class="start-btn">▶ Start Taxi</button>
 
       <div class="menu-hints">
-        <span>WASD / Arrows: Drive</span> • <span>Drag: 360° Look</span> • <span>X: 0.5x/1x/2x</span> • <span>H: Horn</span> • <span>M: Mute</span> • <span>C: Camera</span> • <span>L: Lights</span> • <span>R: Reset</span>
+        <span>WASD / Arrows: Drive</span> • <span>Drag: 360° Look</span> • <span>X: 0.5x/1x/2x</span> • <span>H: Horn</span> • <span>P: Photo</span> • <span>M: Mute</span> • <span>C: Camera</span> • <span>L: Lights</span> • <span>R: Reset</span> • <span>Map: tap a place for GPS</span>
       </div>
     </div>
   </div>
@@ -181,7 +185,8 @@
   </div>
 
   <!-- Clean Driving View: Exit, Fullscreen, Camera, Minimap, Mission & Speedometer -->
-  <div id="speed-pill" class="speed-pill hidden"><span id="speed-value">0</span> <small>KM/H</small> • <span id="fuel-value">⛽100%</span> • <span id="wallet-value" class="wallet-tk">৳0</span></div>
+  <div id="speed-pill" class="speed-pill hidden"><span id="speed-value">0</span> <small>KM/H</small> • <span id="fuel-value">⛽100%</span> • <span id="wallet-value" class="wallet-tk">৳0</span> <span id="damage-value" class="damage-value hidden"></span></div>
+  <div id="gps-pill" class="gps-pill hidden">🧭 <span id="gps-target">GPS</span> <span id="gps-dist" class="mission-dist"></span><button type="button" id="gps-clear" class="gps-clear" title="Clear GPS target" aria-label="Clear GPS target">✕</button></div>
   <div id="mission-pill" class="mission-pill hidden">
     <span id="mission-phase" class="mission-badge">PICKUP</span>
     <span id="mission-target">লক্ষিপাশা মোড়</span>
@@ -191,15 +196,26 @@
     <button type="button" id="hud-2x-btn" class="hud-action-btn" title="Speed limiter 0.5x / 1x / 2x (X)">⚡ 1x</button>
     <button type="button" id="hud-taxi-btn" class="hud-action-btn" title="Toggle Taxi Mission">🚕 Taxi: ON</button>
     <button type="button" id="hud-cam-btn" class="hud-action-btn" title="Switch Camera">📷 Chase</button>
+    <button type="button" id="horn-btn" class="hud-action-btn" title="Horn (H)" aria-label="Horn">📯</button>
+    <button type="button" id="photo-btn" class="hud-action-btn" title="Photo mode — save PNG (P)" aria-label="Save photo PNG">📸</button>
+    <button type="button" id="repair-btn" class="hud-action-btn" title="Repair at a workshop or fuel station">🔧 Repair</button>
     <button type="button" id="fullscreen-btn" class="hud-action-btn" title="Fullscreen Landscape">⛶ Full</button>
     <button type="button" id="exit-btn" class="exit-btn">Exit</button>
   </div>
   <div id="criminal-arrow" class="criminal-arrow hidden">🔴 অপরাধী <span id="criminal-arrow-dist"></span></div>
   <div id="toast" class="toast hidden"></div>
   <div id="fullmap-overlay" class="fullmap-overlay hidden">
-    <div class="fullmap-head"><span>🗺 বাকেরগঞ্জ — লেবুখালী</span><button type="button" id="fullmap-close" class="action-btn">✕ Close</button></div>
-    <canvas id="fullmap-canvas" width="900" height="900"></canvas>
-    <div class="fullmap-legend">🔵 You &nbsp; 🟢 Target &nbsp; 🔴 Criminal &nbsp; 🟠 Checkpoint &nbsp; ⛽ Fuel</div>
+    <div class="fullmap-head"><span>🗺 বাকেরগঞ্জ — লেবুখালী</span>
+      <span class="fullmap-tools">
+        <button type="button" id="fullmap-zoom-out" class="action-btn fullmap-tool" title="Zoom out" aria-label="Zoom out">−</button>
+        <button type="button" id="fullmap-zoom-in" class="action-btn fullmap-tool" title="Zoom in" aria-label="Zoom in">+</button>
+        <button type="button" id="fullmap-recenter" class="action-btn fullmap-tool" title="Centre on you">⌖ You</button>
+        <button type="button" id="fullmap-clear-gps" class="action-btn fullmap-tool hidden" title="Clear GPS target">🧭 ✕</button>
+        <button type="button" id="fullmap-close" class="action-btn">✕ Close</button>
+      </span>
+    </div>
+    <canvas id="fullmap-canvas" width="900" height="900" aria-label="Full map. Drag to pan, pinch or scroll to zoom, tap a place to set GPS."></canvas>
+    <div class="fullmap-legend">🔵 You &nbsp; 🟢 Taxi target &nbsp; 🟣 GPS route (tap a place) &nbsp; 🔴 Criminal &nbsp; 🟠 Checkpoint &nbsp; ⛽ Fuel &nbsp; 🔧 Workshop<br>Drag: pan • Pinch / wheel / +−: zoom</div>
   </div>
   <canvas id="minimap-canvas" width="136" height="136" class="minimap hidden" aria-label="Area road minimap"></canvas>
 

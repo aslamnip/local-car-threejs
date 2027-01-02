@@ -468,6 +468,40 @@ export function createCar(scene, options = {}) {
   let isRaining = false;
   let currentSeason = 'summer';
 
+  // Soft particle plume (dust cloud / engine smoke): big radial sprites
+  // recycled behind/above the car, local space like the wheel spray.
+  function createPlume(count, color, size, opacity) {
+    const pos = new Float32Array(count * 3);
+    const vel = new Float32Array(count * 3);
+    const life = new Float32Array(count);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const points = new THREE.Points(geo, new THREE.PointsMaterial({
+      map: createGlowTexture(), color, size, transparent: true, opacity,
+      depthWrite: false,
+    }));
+    points.visible = false;
+    points.frustumCulled = false;
+    carRoot.add(points);
+    return { points, geo, pos, vel, life, count };
+  }
+  // Dust cloud behind the car on dry off-road (not winter, not rain)
+  const dust = createPlume(90, 0xb99a6b, 1.5, 0.16);
+  for (let i = 0; i < dust.count; i++) {
+    dust.pos[i * 3] = (Math.random() - 0.5) * 2.2;
+    dust.pos[i * 3 + 1] = 0.2 + Math.random() * 1.1;
+    dust.pos[i * 3 + 2] = -1.6 - Math.random() * 6;
+    dust.life[i] = Math.random() * 1.4;
+  }
+  // Engine smoke from the hood when damage > 50
+  const smoke = createPlume(70, 0x8a8f94, 0.95, 0.22);
+  for (let i = 0; i < smoke.count; i++) {
+    smoke.pos[i * 3] = (Math.random() - 0.5) * 0.7;
+    smoke.pos[i * 3 + 1] = 0.9 + Math.random() * 1.6;
+    smoke.pos[i * 3 + 2] = 1.7 - Math.random() * 2.4;
+    smoke.life[i] = Math.random() * 1.6;
+  }
+
   scene.add(carRoot);
 
   // Tire marks: pooled instanced dark quads laid at the rear wheels only on
@@ -650,16 +684,35 @@ export function createCar(scene, options = {}) {
     drift: 0, // drift amount 0..1 (magnitude)
     driftSlip: 0, // signed drift -1..1 (+ = slipping into a left steer)
     steerLimit: 0.58, // current speed-sensitive steering lock, radians
+    damage: 0, // 0..100; hard impacts add, repair = set state.damage = 0
+    bump: 0, // speed-breaker impulse: main sets ~1 on crossing, car decays it
   };
   let driftSlip = 0; // signed, smoothed; mirrored into state each update
   let bumpPhase = 0; // off-road chassis shake phase
+  let damageCooldown = 0; // s; one damage tick per impact, not per scrape frame
+  let breakerAmp = 0; // accepted speed-breaker bounce amplitude
+  let breakerAge = 99; // s since the bounce started (decay clock)
+  let bumpWritten = 0; // last state.bump value we wrote (decay echo guard)
 
   function clearDrift() {
     driftSlip = 0;
     state.drift = 0;
     state.driftSlip = 0;
+    state.bump = 0;
+    breakerAmp = 0;
+    breakerAge = 99;
+    bumpWritten = 0;
     chassis.rotation.y = 0;
     chassis.position.y = 0;
+  }
+
+  // Hard-impact damage: only above ~18 km/h, scaled by impact speed,
+  // capped per hit; cooldown stops one crash ticking every frame.
+  function applyImpactDamage(impactSpeed) {
+    if (impactSpeed < 5 || damageCooldown > 0) return;
+    const add = Math.min(45, Math.pow(impactSpeed - 5, 1.35) * 0.55);
+    state.damage = Math.min(100, state.damage + add);
+    damageCooldown = 0.6;
   }
 
   function resetPosition() {
@@ -745,8 +798,17 @@ export function createCar(scene, options = {}) {
     if (Math.abs(offroadGoal - state.offroad) < 0.001) state.offroad = offroadGoal;
     const offroad = state.offroad;
 
+    // Damage: clamp (external repair sets 0), tick the impact cooldown.
+    // Above 80 the engine limps: top speed/accel ease down to -22% at 100.
+    state.damage = THREE.MathUtils.clamp(Number(state.damage) || 0, 0, 100);
+    if (damageCooldown > 0) damageCooldown -= dt;
+    const damageFactor = state.damage > 80
+      ? 1 - 0.22 * ((state.damage - 80) / 20)
+      : 1;
+
     const factor = state.speedFactor || 1;
-    const baseMax = factor >= 2 ? (state.hasEngineTune ? 77.8 : 69.45) : 38.89 * factor;
+    const baseMax = (factor >= 2 ? (state.hasEngineTune ? 77.8 : 69.45) : 38.89 * factor)
+      * damageFactor;
     const nitroActive = state.hasNitro && input.nitro && state.fuel > 2;
     // Off-road: top speed and acceleration fall to ~55% at offroad = 1.
     const surfaceTopFactor = 1 - 0.45 * offroad;
@@ -755,7 +817,7 @@ export function createCar(scene, options = {}) {
       : (nitroActive ? baseMax * 1.15 : baseMax) * surfaceTopFactor;
     const maxReverse = -18 * (1 - 0.35 * offroad);
     const accel = (nitroActive ? 46 : factor >= 2 ? 38 : factor <= 0.5 ? 20 : 28)
-      * (1 - 0.45 * offroad);
+      * (1 - 0.45 * offroad) * damageFactor;
     const brakeForce = 42;
     const drag = 5.2 + 9 * offroad; // coasting drag, much heavier off-road
 
@@ -862,6 +924,7 @@ export function createCar(scene, options = {}) {
       state.x = prevX;
       state.z = prevZ;
       if (Math.abs(state.speed) > 4) didCollide = true;
+      applyImpactDamage(Math.abs(state.speed));
       state.speed *= -0.25;
     }
 
@@ -881,6 +944,7 @@ export function createCar(scene, options = {}) {
         state.x += nx * overlap;
         state.z += nz * overlap;
         if (Math.abs(state.speed) > 4) didCollide = true;
+        applyImpactDamage(Math.abs(state.speed));
         // Impact bounce & speed loss
         state.speed *= -0.3;
       }
@@ -925,12 +989,29 @@ export function createCar(scene, options = {}) {
     const bumpPitch = Math.sin(bumpPhase * 2.6 + 1.3) * 0.022 * bumpAmp;
     const bumpRoll = Math.sin(bumpPhase * 3.1 + 0.6) * 0.03 * bumpAmp;
 
-    const targetPitch = (input.up ? -0.025 : 0) + (isBraking ? 0.035 : 0) + bumpPitch;
+    // Speed-breaker bounce: main sets state.bump (~1) once on crossing;
+    // accept it as an impulse (0.55s retrigger guard), then decay it back
+    // through state.bump so main can read the remaining amplitude.
+    breakerAge += dt;
+    // Only a fresh external raise counts (not our own decaying echo)
+    if (state.bump > 0.02 && breakerAge > 0.55 && state.bump > bumpWritten + 0.05) {
+      breakerAmp = THREE.MathUtils.clamp(state.bump, 0, 1.5);
+      breakerAge = 0;
+      if (Math.abs(state.speed) > 8) state.speed *= 1 - 0.04 * breakerAmp;
+    }
+    const breakerDecay = Math.exp(-breakerAge * 4.2);
+    state.bump = breakerAge < 2 ? breakerAmp * Math.exp(-breakerAge * 3.2) : 0;
+    if (state.bump < 0.005) state.bump = 0;
+    bumpWritten = state.bump;
+    const breakerY = breakerAmp * 0.28 * Math.sin(breakerAge * 14) * breakerDecay;
+    const breakerPitch = breakerAmp * 0.05 * Math.sin(breakerAge * 14 + 0.6) * breakerDecay;
+
+    const targetPitch = (input.up ? -0.025 : 0) + (isBraking ? 0.035 : 0) + bumpPitch + breakerPitch;
     const targetRoll = -state.steerAngle * speedFactor * 0.08 + bumpRoll;
     chassis.rotation.x = THREE.MathUtils.lerp(chassis.rotation.x, targetPitch, Math.min(1, dt * 8));
     chassis.rotation.z = THREE.MathUtils.lerp(chassis.rotation.z, targetRoll, Math.min(1, dt * 8));
     chassis.rotation.y = driftSlip * 0.22 * speedFactor;
-    chassis.position.y += (bumpY - chassis.position.y) * Math.min(1, dt * 14);
+    chassis.position.y += (bumpY + breakerY - chassis.position.y) * Math.min(1, dt * 14);
 
     const spinDelta = (state.speed * dt) / 0.38;
     wheelMeshes.forEach((w) => {
@@ -983,6 +1064,70 @@ export function createCar(scene, options = {}) {
       sprayGeo.attributes.position.needsUpdate = true;
     }
 
+    // Dust cloud: dry off-road only (winter = snow spray, rain = wet spray,
+    // both handled above; no dust then). Bigger/softer than the dirt spray,
+    // trailing and billowing behind the rear wheels.
+    const dusting = offroad > 0.4 && Math.abs(state.speed) > 6
+      && currentSeason !== 'winter' && currentSeason !== 'rainy' && !isRaining;
+    dust.points.visible = dusting;
+    if (dusting) {
+      const dustT = Math.min(1, Math.abs(state.speed) / 22) * offroad;
+      dust.points.material.opacity = 0.07 + dustT * 0.15;
+      dust.points.material.size = 1.15 + dustT * 0.9;
+      dust.geo.setDrawRange(0, sprayQuality === 'high' ? dust.count : dust.count >> 1);
+      for (let i = 0; i < dust.count; i++) {
+        const j = i * 3;
+        dust.life[i] -= dt;
+        dust.pos[j] += dust.vel[j] * dt;
+        dust.pos[j + 1] += dust.vel[j + 1] * dt;
+        dust.pos[j + 2] += dust.vel[j + 2] * dt;
+        dust.vel[j] *= 1 - 0.7 * dt; // billow outward, then settle
+        dust.vel[j + 1] += (0.25 - dust.vel[j + 1]) * dt * 1.6;
+        if (dust.life[i] <= 0 || dust.pos[j + 2] < -10) {
+          const side = i % 2 === 0 ? -0.95 : 0.95;
+          dust.pos[j] = side + (Math.random() - 0.5) * 0.5;
+          dust.pos[j + 1] = 0.22 + Math.random() * 0.25;
+          dust.pos[j + 2] = -1.7;
+          dust.vel[j] = side * (0.5 + Math.random() * 0.9);
+          dust.vel[j + 1] = 0.7 + Math.random() * 0.9;
+          dust.vel[j + 2] = -Math.abs(state.speed) * (0.3 + Math.random() * 0.22);
+          dust.life[i] = 0.9 + Math.random() * 0.9;
+        }
+      }
+      dust.geo.attributes.position.needsUpdate = true;
+    }
+
+    // Engine smoke above 50 damage: darker/thicker toward 100, rises from
+    // the hood and streams back with speed. Repair (damage = 0) stops it.
+    const smoking = state.damage > 50;
+    smoke.points.visible = smoking;
+    if (smoking) {
+      const smokeT = (state.damage - 50) / 50;
+      smoke.points.material.opacity = 0.16 + smokeT * 0.26;
+      smoke.points.material.size = 0.8 + smokeT * 0.7;
+      const grey = 0.58 - smokeT * 0.3;
+      smoke.points.material.color.setRGB(grey, grey, grey * 1.04);
+      smoke.geo.setDrawRange(0, sprayQuality === 'high' ? smoke.count : smoke.count >> 1);
+      for (let i = 0; i < smoke.count; i++) {
+        const j = i * 3;
+        smoke.life[i] -= dt;
+        smoke.pos[j] += smoke.vel[j] * dt;
+        smoke.pos[j + 1] += smoke.vel[j + 1] * dt;
+        smoke.pos[j + 2] += smoke.vel[j + 2] * dt;
+        smoke.vel[j + 1] += 0.55 * dt; // hot smoke keeps rising
+        if (smoke.life[i] <= 0 || smoke.pos[j + 1] > 3.4) {
+          smoke.pos[j] = (Math.random() - 0.5) * 0.7;
+          smoke.pos[j + 1] = 0.92;
+          smoke.pos[j + 2] = 1.75 + (Math.random() - 0.5) * 0.4;
+          smoke.vel[j] = (Math.random() - 0.5) * 0.35;
+          smoke.vel[j + 1] = 1.1 + Math.random() * 0.8 + smokeT * 0.7;
+          smoke.vel[j + 2] = -Math.abs(state.speed) * 0.42 - 0.3;
+          smoke.life[i] = 1.0 + Math.random() * 0.9;
+        }
+      }
+      smoke.geo.attributes.position.needsUpdate = true;
+    }
+
     // Lay tire marks only when the tires are really scrubbing: hard brake at
     // speed, drift, or handbrake. Normal driving leaves nothing.
     const scrubbing = Math.abs(state.speed) > 8
@@ -1028,6 +1173,8 @@ export function createCar(scene, options = {}) {
       drift: state.drift, // 0..1 magnitude
       driftSlip: state.driftSlip, // signed -1..1
       steerAngle: state.steerAngle,
+      damage: Math.round(state.damage), // 0..100 (repair: state.damage = 0)
+      bump: state.bump, // remaining speed-breaker bounce amplitude
       bodyStyle,
     };
   }
