@@ -1936,6 +1936,17 @@ export async function createOsmWorld(scene) {
     { x: -1350, z: 180, w: 52, d: 36, paved: false },
     { x: -1050, z: 650, w: 48, d: 34, paved: false },
     { x: -1750, z: 700, w: 44, d: 30, paved: false },
+    // Zone 8 (Rangashree) satellite: household ponds in the west grove
+    // lanes (Rajapur/Rohomgonj) and pond breaks in the sparse N8 field
+    // gap north of town; east side stays river/field, no frontage wall.
+    { x: -1500, z: -3100, w: 48, d: 34, paved: false },
+    { x: -2180, z: -3680, w: 52, d: 36, paved: false },
+    { x: -2400, z: -4300, w: 56, d: 38, paved: false },
+    { x: -1250, z: -3950, w: 44, d: 30, paved: false },
+    { x: -1950, z: -2900, w: 46, d: 32, paved: false },
+    { x: -420, z: -4900, w: 54, d: 36, paved: false },
+    { x: 180, z: -5350, w: 50, d: 34, paved: false },
+    { x: -380, z: -5750, w: 56, d: 38, paved: false },
   ];
   ponds.forEach((p) => { const g = buildPond(p, pondWaterMat); worldGroup.add(g); chunkGroups.push(g); });
 
@@ -2060,6 +2071,36 @@ export async function createOsmWorld(scene) {
       { x: -1200, z: 720, w: 200, d: 150, c: 0x86c15e },
     ];
     zone7Fields.forEach((f) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(f.w, f.d),
+        new THREE.MeshStandardMaterial({ color: f.c, roughness: 0.96 })
+      );
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(f.x, 0.02, f.z);
+      m.receiveShadow = true;
+      m.userData.isField = true;
+      worldGroup.add(m); chunkGroups.push(m);
+    });
+  }
+
+  // Zone 8 satellite fields: paddy/field blocks between west grove
+  // homesteads, and the long open field gap along N8 north of town
+  // (pale-green west, river fields east). Boalia stand/bridge sit at
+  // z~-7100, beyond the terrain edge (z=-6000) -- not added, map not
+  // expanded.
+  {
+    const zone8Fields = [
+      { x: -1600, z: -3050, w: 230, d: 160, c: 0x6db356 },
+      { x: -2250, z: -3850, w: 210, d: 150, c: 0x86c15e },
+      { x: -1350, z: -4250, w: 220, d: 160, c: 0xa8c256 },
+      { x: -2050, z: -4400, w: 200, d: 140, c: 0x57a047 },
+      { x: -1150, z: -3250, w: 190, d: 140, c: 0x7fb069 },
+      { x: -520, z: -4850, w: 260, d: 200, c: 0x86c15e },
+      { x: 330, z: -5050, w: 240, d: 190, c: 0x6db356 },
+      { x: -500, z: -5500, w: 270, d: 210, c: 0xa8c256 },
+      { x: 300, z: -5750, w: 230, d: 180, c: 0x57a047 },
+    ];
+    zone8Fields.forEach((f) => {
       const m = new THREE.Mesh(
         new THREE.PlaneGeometry(f.w, f.d),
         new THREE.MeshStandardMaterial({ color: f.c, roughness: 0.96 })
@@ -2298,6 +2339,17 @@ export async function createOsmWorld(scene) {
     // south Krishnakathi field loop.
     { type: 'gate', label: 'নয়া সিকদার বাড়ি গেট', x: 90, z: -180, rotationY: 0.4, color: '#14b8a6' },
     { type: 'gate', label: 'আনসার রোড গেট', x: -1240, z: 470, rotationY: -0.5, color: '#14b8a6' },
+    // Zone 8 satellite: Rangashree UP sits at Kaliganj Bazar (SW node);
+    // west interior node is Rohomgonj Bazar + Rajapur school among grove
+    // lanes; north N8 gap has only mosque landmark clumps, no frontage.
+    { type: 'madrasa', label: 'রঙ্গশ্রী ইউনিয়ন পরিষদ', x: -2240, z: -2180, color: '#0ea5e9' },
+    { type: 'roadsign', label: 'রঙ্গশ্রী', x: -1715, z: -3345, color: '#facc15' },
+    { type: 'mosque', label: 'রহমগঞ্জ জামে মসজিদ', x: -1835, z: -3285, color: '#10b981' },
+    { type: 'shop', label: 'রহমগঞ্জ বাজার দোকান', x: -1745, z: -3375, color: '#f59e0b' },
+    { type: 'shop', label: 'রহমগঞ্জ বাজার দোকান', x: -1860, z: -3420, color: '#22c55e' },
+    { type: 'school', floors: 1, label: 'রাজাপুর সরকারি প্রাথমিক বিদ্যালয়', x: -2532, z: -4007, color: '#3b82f6' },
+    { type: 'mosque', label: 'বড় আউলিয়া দরবার শরীফ মসজিদ', x: -195, z: -5220, color: '#10b981' },
+    { type: 'mosque', label: 'হাজী ভেলুখান জামে মসজিদ', x: -30, z: -5480, color: '#10b981' },
     { type: 'mosque', label: 'আতাকাঠি আকন বাড়ি জামে মসজিদ', x: -1150, z: -260, color: '#10b981' },
     { type: 'mosque', label: 'খান জামে মসজিদ', x: -1950, z: -410, color: '#10b981' },
     { type: 'mosque', label: 'বায়তুল মামুর জামে মসজিদ', x: -820, z: -450, color: '#10b981' },
@@ -2338,6 +2390,7 @@ export async function createOsmWorld(scene) {
     'সেইন্ট আলফ্রেডস প্রাইমারী স্কুল': { cx: -2765, cz: -760, w: 38, d: 28, gate: 'north' },
     'কৃষ্ণকাঠি জবেতুন নেসা প্রাইমারি স্কুল': { cx: -1750, cz: -310, w: 42, d: 30, gate: 'north' },
     'লেবুখালী সরকারি হাবিবুল্লাহ মাধ্যমিক বিদ্যালয়': { cx: 714, cz: 4922, w: 48, d: 36, gate: 'west' },
+    'রাজাপুর সরকারি প্রাথমিক বিদ্যালয়': { cx: -2532, cz: -4007, w: 42, d: 30, gate: 'west' },
   };
   function campusGatePoint(spec) {
     if (spec.gate === 'north') return { x: spec.cx, z: spec.cz - spec.d * 0.5 };
@@ -2681,6 +2734,16 @@ export async function createOsmWorld(scene) {
   // and ponds, no grid; south Krishnakathi open central field with
   // mosque/school/temple/bazaar corners, thinner between corners.
   const inZone7 = (x, z) => x > -1950 && x < 330 && z > -2820 && z < 900;
+  // Zone 8 ONLY (satellite): Rangashree. West interior (Rajapur/
+  // Rohomgonj) = grove homesteads + ponds along narrow lanes, denser
+  // only at the Rohomgonj bazaar node and toward the town fringe;
+  // N8 north of town = long sparse field gap, isolated houses and
+  // mosque clumps only, river/fields east. Rhythm: dense core ->
+  // broken frontage -> open gap -> landmark clump. Boalia is beyond
+  // the terrain edge, not modelled.
+  const inZone8 = (x, z) =>
+    (x > -2750 && x < -700 && z > -4650 && z < -2450) ||
+    (x > -900 && x < 1300 && z >= -6000 && z < -4320);
   const filteredOsmBuildings = allAutoHouses.filter((b) => {
     if (inZone1(b.x, b.z) && townOpen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < o.r)) return false;
     if (!b.town && inZone2(b.x, b.z)) {
@@ -2747,6 +2810,22 @@ export async function createOsmWorld(scene) {
         if (Math.hypot(b.x + 1450, b.z - 520) < 240) keep = 0.45; // field-corner settlement
       } else if (b.x > -750 && b.z > -750 && b.z < 450) {
         keep = 0.55; // Jamina-Lakshmipasha lanes: medium grove clusters
+      }
+      if (h > keep) return false;
+    }
+    if (!b.town && inZone8(b.x, b.z)) {
+      const h = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453) % 1;
+      let keep;
+      if (b.z < -4320) {
+        keep = 0.18; // N8 north field gap: isolated houses, long sightlines
+        if (Math.hypot(b.x + 195, b.z + 5220) < 210) keep = 0.45; // mosque clump
+        if (Math.hypot(b.x + 30, b.z + 5480) < 210) keep = 0.45; // mosque clump
+        if (b.x > 250) keep = Math.min(keep, 0.12); // east river fields emptier
+      } else {
+        keep = 0.35; // west grove lanes: homestead clusters, ponds, fields
+        if (Math.hypot(b.x + 1780, b.z + 3339) < 230) keep = 0.6; // Rohomgonj node
+        else if (Math.hypot(b.x + 2532, b.z + 4007) < 300) keep = 0.5; // Rajapur
+        else if (b.x > -1100) keep = 0.5; // town fringe thickens eastward
       }
       if (h > keep) return false;
     }
