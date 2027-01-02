@@ -1875,8 +1875,45 @@ export async function createOsmWorld(scene) {
     { x: 500, z: 1750, w: 36, d: 28, paved: false },
     { x: 840, z: 1980, w: 52, d: 36, paved: false },
     { x: 490, z: 2480, w: 34, d: 26, paved: false },
+    // Zone 4 (Dudholmou->bridge->south bank) satellite: frontage mostly
+    // empty fields/ponds; canal east of south hub, ponds by fill plots.
+    { x: 720, z: 3220, w: 52, d: 34, paved: false },
+    { x: 295, z: 3180, w: 44, d: 30, paved: false },
+    { x: 625, z: 5620, w: 34, d: 430, paved: false }, // canal east, south hub
+    { x: 320, z: 5420, w: 48, d: 34, paved: false },
+    { x: 715, z: 5920, w: 54, d: 38, paved: false },
   ];
   ponds.forEach((p) => { const g = buildPond(p, pondWaterMat); worldGroup.add(g); chunkGroups.push(g); });
+
+  // Zone 4 satellite fields/fill plots + Adorsho Gram east embankment.
+  // Flat patches under road ribbons; bridge/Nagar layout untouched.
+  {
+    const zone4Fields = [
+      { x: 700, z: 3350, w: 190, d: 120, c: 0x6db356 },
+      { x: 285, z: 3380, w: 170, d: 150, c: 0x86c15e },
+      { x: 730, z: 5420, w: 170, d: 150, c: 0xa8c256 }, // open fill plot, south approach
+      { x: 270, z: 5750, w: 190, d: 170, c: 0x57a047 },
+      { x: 720, z: 6050, w: 200, d: 130, c: 0x7fb069 },
+    ];
+    zone4Fields.forEach((f) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(f.w, f.d),
+        new THREE.MeshStandardMaterial({ color: f.c, roughness: 0.96 })
+      );
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(f.x, 0.02, f.z);
+      m.receiveShadow = true;
+      m.userData.isField = true;
+      worldGroup.add(m); chunkGroups.push(m);
+    });
+    const embankment = new THREE.Mesh(
+      new THREE.BoxGeometry(18, 1.4, 300),
+      new THREE.MeshStandardMaterial({ color: 0x8a7a52, roughness: 0.98 })
+    );
+    embankment.position.set(898, 0.7, 3620);
+    embankment.receiveShadow = true;
+    worldGroup.add(embankment); chunkGroups.push(embankment);
+  }
 
   // Playground / Football Field on the RIGHT (west) side of Hasnaina Mosque Road
   const playground = { x: -72, z: 52, w: 26, d: 22 };
@@ -2049,6 +2086,17 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'পাটাবুনিয়া ফেরি ঘাট', x: 4514, z: 2323, color: '#0ea5e9' },
     { type: 'roadsign', label: 'লেবুখালী', x: 507, z: 4764, color: '#facc15' },
     { type: 'shop', label: 'লেবুখালী বাস স্টেশন', x: 476, z: 5684, color: '#f97316' },
+    // Zone 4 satellite south-bank hub: density jumps after bridge --
+    // bazaar shops both sides, toll office, Pagla bus counters, canal east.
+    { type: 'shop', label: 'পায়রা সেতু টোল অফিস', x: 538, z: 5345, color: '#0ea5e9' },
+    { type: 'shop', label: 'লেবুখালী বাজার দোকান', x: 532, z: 5460, color: '#f97316' },
+    { type: 'shop', label: 'লেবুখালী বাজার দোকান', x: 528, z: 5545, color: '#f59e0b' },
+    { type: 'shop', label: 'লেবুখালী বাজার দোকান', x: 530, z: 5800, color: '#22c55e' },
+    { type: 'shop', label: 'লেবুখালী বাজার দোকান', x: 422, z: 5480, color: '#3b82f6' },
+    { type: 'shop', label: 'লেবুখালী বাজার দোকান', x: 418, z: 5820, color: '#ec4899' },
+    { type: 'shop', label: 'পাগলা বাস স্ট্যান্ড কাউন্টার', x: 420, z: 5590, color: '#ef4444' },
+    { type: 'shop', label: 'পাগলা বাস কাউন্টার', x: 424, z: 5660, color: '#f59e0b' },
+    { type: 'roadsign', label: 'পাগলা বাস স্ট্যান্ড', x: 502, z: 5620, color: '#facc15' },
     { type: 'school', floors: 2, label: 'জনতা কলেজ, দুমকি', x: 4202, z: 4420, color: '#3b82f6' },
     { type: 'roadsign', label: 'দুমকি', x: 5277, z: 5020, color: '#facc15' },
     { type: 'shop', label: 'পুরাতন লঞ্চ ঘাট, বাকেরগঞ্জ', x: 219, z: -4096, color: '#0ea5e9' },
@@ -2283,18 +2331,13 @@ export async function createOsmWorld(scene) {
     { x: 735, z: 205, floors: 1, wallColor: 0xfde68a },
     { x: 1085, z: 285, floors: 1, wallColor: 0xe2e8f0, label: 'এমডি. খলিলুর রহমান' },
     { x: 188, z: -3815, floors: 2, wallColor: 0xfef3c7, label: 'এ. মান্নান রেসিডেন্স' },
-    // Adorsho Gram: scattered village layout either side of its east road (z=3620)
-    { x: 505, z: 3588, floors: 2, wallColor: 0xfef3c7, rotY: 0.15 },
-    { x: 552, z: 3601, floors: 2, wallColor: 0xe2e8f0, rotY: -0.2 },
-    { x: 522, z: 3655, floors: 2, wallColor: 0xf1f5f9, rotY: 0.3 },
-    { x: 618, z: 3584, hut: true, rotY: 0.4 },
-    { x: 672, z: 3606, hut: true, rotY: -0.35 },
-    { x: 728, z: 3580, hut: true, rotY: 0.2 },
-    { x: 792, z: 3602, hut: true, rotY: -0.15 },
-    { x: 638, z: 3658, hut: true, rotY: -0.45 },
-    { x: 700, z: 3640, hut: true, rotY: 0.25 },
-    { x: 758, z: 3662, hut: true, rotY: 0.5 },
-    { x: 818, z: 3644, hut: true, rotY: -0.3 },
+    // Adorsho Gram (Zone 4 satellite): neat uniform house rows east of
+    // highway, either side of its east road (z=3620), embankment beyond.
+    ...[3550, 3690].flatMap((rz) =>
+      [545, 585, 625, 665, 705, 745, 785, 825].map((rx) => ({
+        x: rx, z: rz, floors: 1, wallColor: 0xf1f5f9, rotY: 0,
+      }))
+    ),
   ];
   houses.forEach((h) => { const g = buildSimpleHouse(h.x, h.z, h, obstacles); worldGroup.add(g); chunkGroups.push(g); });
 
@@ -2402,6 +2445,10 @@ export async function createOsmWorld(scene) {
   // long gaps, west long pond, east fields; Dadur Hat short WEST shop
   // row, east huge paddy; south school dense village strip both sides.
   const inZone3 = (x, z) => x > 280 && x < 1020 && z > -620 && z < 3100;
+  // Zone 4 ONLY (satellite): Dudholmou->bridge frontage 60-70% empty
+  // fields/ponds; Adorsho rows are explicit houses above; west Nagar grid
+  // low-density green (separate, untouched); south bank density jumps.
+  const inZone4 = (x, z) => x > -750 && x < 1150 && z >= 3100 && z < 6150;
   const filteredOsmBuildings = allAutoHouses.filter((b) => {
     if (inZone1(b.x, b.z) && townOpen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < o.r)) return false;
     if (!b.town && inZone2(b.x, b.z)) {
@@ -2418,6 +2465,13 @@ export async function createOsmWorld(scene) {
       if (b.z > -80 && b.z < 300) keep = east ? 0.6 : 0.25; // Lakshmipasha east bazaar
       else if (b.z > 2050 && b.z < 2480) keep = east ? 0.1 : 0.6; // Dadur west row, east paddy
       else if (b.z > 2520 && b.z < 3100) keep = 0.7; // Dudholmou school village strip
+      if (h > keep) return false;
+    }
+    if (!b.town && inZone4(b.x, b.z)) {
+      const h = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453) % 1;
+      let keep = 0.35; // north approach: mostly empty fields/ponds
+      if (b.x > 480 && b.z > 3420 && b.z < 3820) keep = 0.2; // Adorsho rows explicit
+      else if (b.z >= 5250) keep = (b.x > 330 && b.x < 680) ? 0.8 : 0.4; // south hub jump
       if (h > keep) return false;
     }
     if (b.town) {
@@ -3229,6 +3283,26 @@ export async function createOsmWorld(scene) {
       sign.position.set(0, 44, 0);
       g.add(sign);
       worldGroup.add(g); chunkGroups.push(g);
+    }
+    // Zone 4 satellite: toll canopy just south of bridge (z~5330).
+    {
+      const tx = 472;
+      const toll = new THREE.Group();
+      toll.position.set(tx, 0, 5330);
+      toll.userData.viewDist = 1400;
+      [-15, 15].forEach((dx) => {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.2, 7, 1.2), concreteMat);
+        pillar.position.set(dx, 3.5, 0); pillar.castShadow = true; toll.add(pillar);
+        obstacles.push({ x: tx + dx, z: 5330, radius: 1.0 });
+      });
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(34, 0.7, 12),
+        new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.55 }));
+      canopy.position.set(0, 7.3, 0); canopy.castShadow = true; toll.add(canopy);
+      const tollSign = createSignboardSprite('টোল প্লাজা • Toll Plaza', '#0c4a6e', '#facc15');
+      tollSign.scale.set(26, 5.7, 1);
+      tollSign.position.set(0, 10.6, 0);
+      toll.add(tollSign);
+      worldGroup.add(toll); chunkGroups.push(toll);
     }
     console.info('[bridge] Single-road Payra/Lebukhali bridge + blue river added');
   }
