@@ -686,6 +686,55 @@ function buildLandmarkStructure(item, obstacles) {
     sign.position.set(0, 12.5, 0);
     group.add(sign);
     obstacles.push({ x: item.x, z: item.z, radius: 10 });
+  } else if (item.type === 'banyan') {
+    // Large banyan (বটগাছ): thick trunk, hanging aerial roots, wide canopy.
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5b4632, roughness: 0.95 });
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.25, 5.2, 9), trunkMat);
+    trunk.position.y = 2.6;
+    trunk.castShadow = true;
+    group.add(trunk);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      const root = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 3.6, 5), trunkMat);
+      root.position.set(Math.cos(a) * 2.7, 1.8, Math.sin(a) * 2.7);
+      group.add(root);
+    }
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f6b2f, roughness: 0.92 });
+    [[0, 7.4, 0, 5.6], [3.4, 6.4, 1.2, 3.8], [-3.4, 6.5, -1.0, 3.9], [0.8, 6.2, 3.4, 3.5], [-1.0, 6.3, -3.4, 3.6]].forEach(([cx, cy, cz, r]) => {
+      const canopy = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), leafMat);
+      canopy.position.set(cx, cy, cz);
+      canopy.scale.y = 0.62;
+      canopy.castShadow = true;
+      group.add(canopy);
+    });
+    obstacles.push({ x: item.x, z: item.z, radius: 1.7 });
+  } else if (item.type === 'hut') {
+    // কুঁড়েঘর: mud/bamboo walls, thatch-style pyramid roof, sign on top.
+    const wall = new THREE.Mesh(
+      new THREE.BoxGeometry(6.4, 2.9, 5.0),
+      new THREE.MeshStandardMaterial({ color: 0xc9a06a, roughness: 0.95 })
+    );
+    wall.position.y = 1.45;
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(5.0, 2.6, 4),
+      new THREE.MeshStandardMaterial({ color: 0x8a6a35, roughness: 0.98 })
+    );
+    roof.position.y = 4.2;
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(1, 1, 0.82);
+    roof.castShadow = true;
+    const door = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 2.0, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 0.9 })
+    );
+    door.position.set(0, 1.0, 2.56);
+    group.add(wall, roof, door);
+    const sign = createSignboardSprite(item.label, '#365314', '#d9f99d');
+    sign.position.set(0, 7.4, 0);
+    group.add(sign);
+    obstacles.push({ x: item.x, z: item.z, radius: 4.2 });
   } else if (item.type === 'shop') {
     const wall = new THREE.Mesh(
       new THREE.BoxGeometry(11, 3.8, 7),
@@ -1870,8 +1919,22 @@ export async function createOsmWorld(scene) {
     { type: 'roadsign', label: 'ভাঙ্গাপুল রোড', x: 634, z: -650, color: '#10b981' },
     { type: 'roadsign', label: 'জোমাদ্দার বাড়ি রোড', x: 667, z: -610, color: '#10b981' },
     // Varpasha Bottola, Small Bridge south of Banyan trees (no canal), Mishu Filling Station & Ruhitarpar School (NW corner)
-    { type: 'bridge', smallBridge: true, label: 'ভরপাশা ব্রিজ', x: 515, z: -1790, rotationY: -0.2, color: '#0ea5e9' },
-    { type: 'shop', label: 'ভরপাশা বটতলা', x: 535, z: -1843, color: '#f97316' },
+    // Bridge deck aligned with the trunk road heading (~0.20 rad here);
+    // the old -0.2 rotation sat crooked across the road.
+    { type: 'bridge', smallBridge: true, label: 'ভরপাশা ব্রিজ', x: 515, z: -1790, rotationY: 0.2, color: '#0ea5e9' },
+    // South of the bridge, west side of the main road: Kazi Office hut.
+    { type: 'hut', label: 'ভরপাশা বটতলা কাজী অফিস', x: 495, z: -1745, color: '#65a30d' },
+    // ভরপাশা বটতলা restored at real coords 22.518622, 90.342371 -> x592, z-1422
+    // (after Bharpasha Bridge + Ruhitarpar/filling station, before Bhanga Pol):
+    // roadside shops both sides + the banyan trees the place is named for.
+    { type: 'shop', label: 'ভরপাশা বটতলা', x: 614, z: -1458, color: '#f97316' },
+    { type: 'shop', label: 'ভরপাশা বটতলা দোকান', x: 618, z: -1495, color: '#f59e0b' },
+    { type: 'shop', label: 'ভরপাশা বটতলা দোকান', x: 555, z: -1465, color: '#22c55e' },
+    { type: 'shop', label: 'ভরপাশা বটতলা দোকান', x: 625, z: -1362, color: '#3b82f6' },
+    { type: 'banyan', label: '', x: 548, z: -1432, color: '#2f6b2f' },
+    { type: 'banyan', label: '', x: 634, z: -1472, color: '#2f6b2f' },
+    { type: 'banyan', label: '', x: 552, z: -1512, color: '#2f6b2f' },
+    { type: 'banyan', label: '', x: 628, z: -1396, color: '#2f6b2f' },
     { type: 'shop', label: 'রয়্যাল এন্টারপ্রাইজ (RFC)', x: 524, z: -1800, color: '#f97316' },
     { type: 'fuel', label: 'মিশু ফিলিং স্টেশন', x: 472, z: -2142, color: '#3b82f6' },
     { type: 'roadsign', label: 'ফিহা ব্রিকস লেন', x: 462, z: -2112, color: '#10b981' },

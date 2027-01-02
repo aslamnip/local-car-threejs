@@ -196,7 +196,6 @@
     <button type="button" id="hud-2x-btn" class="hud-action-btn" title="Speed limiter 0.5x / 1x / 2x (X)">⚡ 1x</button>
     <button type="button" id="hud-taxi-btn" class="hud-action-btn" title="Toggle Taxi Mission">🚕 Taxi: ON</button>
     <button type="button" id="hud-cam-btn" class="hud-action-btn" title="Switch Camera">📷 Chase</button>
-    <button type="button" id="horn-btn" class="hud-action-btn" title="Horn (H)" aria-label="Horn">📯</button>
     <button type="button" id="photo-btn" class="hud-action-btn" title="Photo mode — save PNG (P)" aria-label="Save photo PNG">📸</button>
     <button type="button" id="repair-btn" class="hud-action-btn" title="Repair at a workshop or fuel station">🔧 Repair</button>
     <button type="button" id="fullscreen-btn" class="hud-action-btn" title="Fullscreen Landscape">⛶ Full</button>
@@ -204,6 +203,7 @@
   </div>
   <div id="criminal-arrow" class="criminal-arrow hidden">🔴 অপরাধী <span id="criminal-arrow-dist"></span></div>
   <div id="toast" class="toast hidden"></div>
+  <div id="blast-flash" class="blast-flash hidden">💥</div>
   <div id="fullmap-overlay" class="fullmap-overlay hidden">
     <div class="fullmap-head"><span>🗺 বাকেরগঞ্জ — লেবুখালী</span>
       <span class="fullmap-tools">
@@ -222,7 +222,10 @@
   <!-- Touch Controls (only on coarse-pointer / touch screens while driving) -->
   <div class="touch-controls hidden" id="touch-controls">
     <div class="touch-steer">
-      <button type="button" class="touch-btn" data-key="left" aria-label="Steer Left">◀</button>
+      <div class="left-stack">
+        <button type="button" id="horn-btn" class="horn-btn" title="Horn (H)" aria-label="Horn">📯</button>
+        <button type="button" class="touch-btn" data-key="left" aria-label="Steer Left">◀</button>
+      </div>
       <button type="button" class="touch-btn" data-key="right" aria-label="Steer Right">▶</button>
     </div>
     <div class="touch-pedals">

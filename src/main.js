@@ -760,6 +760,57 @@ function tryRepair() {
 const repairBtn = document.getElementById('repair-btn');
 if (repairBtn) repairBtn.addEventListener('click', () => { tryRepair(); repairBtn.blur(); });
 
+// Staged damage consequences: grey smoke (55) -> black smoke + workshop
+// warning (75) -> fire (92) with a short countdown -> blast -> respawn at
+// Bakerganj Upazila Health Complex with a hospital fee. Repairing at a
+// workshop/fuel station before the countdown ends prevents the blast.
+const HOSPITAL = { x: 993, z: -3640, heading: Math.PI, name: 'বাকেরগঞ্জ উপজেলা স্বাস্থ্য কমপ্লেক্স' };
+let damageStage = 0; // 0 ok, 1 grey, 2 black, 3 fire
+let fireCountdown = -1;
+let blastBusy = false;
+function updateDamageStages(dt) {
+  const dmg = currentDamage();
+  const stage = dmg >= 92 ? 3 : dmg >= 75 ? 2 : dmg >= 55 ? 1 : 0;
+  if (stage > damageStage) {
+    if (stage === 1) showToast('⚠ গাড়ি থেকে হালকা ধোঁয়া — workshop-এ repair করো');
+    if (stage === 2) showToast('⚠ কালো ধোঁয়া! গাড়ি ধীর হচ্ছে — এখনই workshop-এ যাও');
+    if (stage === 3) { fireCountdown = 6; showToast('🔥 গাড়িতে আগুন! blast হওয়ার আগে repair করো!'); }
+  }
+  if (stage < 3) fireCountdown = -1;
+  damageStage = stage;
+  if (stage === 3 && fireCountdown > 0 && !blastBusy) {
+    fireCountdown -= dt;
+    if (Math.ceil(fireCountdown) !== Math.ceil(fireCountdown + dt)) {
+      showToast(`🔥 আগুন! ${Math.max(0, Math.ceil(fireCountdown))}s`);
+    }
+    if (fireCountdown <= 0) {
+      blastBusy = true;
+      const flash = document.getElementById('blast-flash');
+      if (flash) flash.classList.remove('hidden');
+      audio.playCollision();
+      let fee = 0;
+      if (missions) {
+        fee = Math.min(150, missions.walletTk);
+        if (fee > 0) missions.spendTk(fee);
+      }
+      setTimeout(() => {
+        if (flash) flash.classList.add('hidden');
+        car.state.damage = 0;
+        car.state.fuel = Math.max(car.state.fuel, 35);
+        car.teleport(HOSPITAL.x, HOSPITAL.z, HOSPITAL.heading);
+        damageStage = 0;
+        fireCountdown = -1;
+        blastBusy = false;
+        if (missions) {
+          walletValueEl.textContent = `৳${missions.walletTk}`;
+          menuWalletEl.textContent = `৳${missions.walletTk}`;
+        }
+        showToast(`🏥 ${HOSPITAL.name} থেকে নতুন যাত্রা${fee ? ` — হাসপাতাল খরচ ৳${fee}` : ''}`);
+      }, 900);
+    }
+  }
+}
+
 if (missions) {
   hudTaxiBtn.addEventListener('click', () => {
     const next = !missions.taxiEnabled;
@@ -1765,6 +1816,7 @@ function animate(now) {
     updateAchievements(carInfo.position);
     updateCustomGps(carInfo.position);
     // Repair prompt (never auto-spends): near workshop/fuel, damaged, slow.
+    updateDamageStages(dt);
     const dmg = currentDamage();
     if (damageValueEl) {
       setText(damageValueEl, dmg > 0 ? `• 🔧${Math.round(dmg)}%` : '');

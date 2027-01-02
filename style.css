@@ -756,3 +756,18 @@ body {
 body.photo-mode .speed-pill,body.photo-mode .mission-pill,body.photo-mode .gps-pill,
 body.photo-mode .top-right-actions,body.photo-mode .minimap,body.photo-mode .touch-controls,
 body.photo-mode .criminal-arrow,body.photo-mode .toast{visibility:hidden !important}
+
+/* UI layout: horn far-left above ◀, pedals bottom-right, map top-right,
+   speedometer + speed pill together above the pedals. */
+.left-stack{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.horn-btn{width:72px;height:56px;border-radius:16px;border:1px solid rgba(253,230,138,.75);background:rgba(245,158,11,.88);color:#fff;font-size:24px;cursor:pointer;backdrop-filter:blur(8px);box-shadow:0 6px 16px rgba(0,0,0,.4)}
+.horn-btn:active{background:#d97706}
+.speed-pill{top:auto;left:auto;right:16px;bottom:154px}
+.blast-flash{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;font-size:96px;background:radial-gradient(circle,rgba(255,255,255,.95),rgba(249,115,22,.85) 45%,rgba(127,29,29,.75));pointer-events:none}
+.blast-flash.hidden{display:none}
+@media (max-width:640px),(max-height:520px){
+ .speed-pill{top:auto;left:auto;right:10px;bottom:148px}
+ .horn-btn{width:64px;height:50px;font-size:21px}
+ .touch-btn{width:64px}
+}
+body.photo-mode .blast-flash{visibility:hidden !important}

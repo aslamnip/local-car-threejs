@@ -706,13 +706,14 @@ export function createCar(scene, options = {}) {
     chassis.position.y = 0;
   }
 
-  // Hard-impact damage: only above ~18 km/h, scaled by impact speed,
-  // capped per hit; cooldown stops one crash ticking every frame.
+  // Forgiving staged damage: light bumps (<~29 km/h) do nothing. Smoke
+  // needs many accumulated hits: ~55 grey, ~75 black, ~92 fire (main.js
+  // runs the fire countdown -> blast -> hospital respawn).
   function applyImpactDamage(impactSpeed) {
-    if (impactSpeed < 5 || damageCooldown > 0) return;
-    const add = Math.min(45, Math.pow(impactSpeed - 5, 1.35) * 0.55);
+    if (impactSpeed < 8 || damageCooldown > 0) return;
+    const add = Math.min(18, Math.pow(impactSpeed - 8, 1.25) * 0.35);
     state.damage = Math.min(100, state.damage + add);
-    damageCooldown = 0.6;
+    damageCooldown = 1.0;
   }
 
   function resetPosition() {
@@ -799,11 +800,11 @@ export function createCar(scene, options = {}) {
     const offroad = state.offroad;
 
     // Damage: clamp (external repair sets 0), tick the impact cooldown.
-    // Above 80 the engine limps: top speed/accel ease down to -22% at 100.
+    // Above 75 (black-smoke stage) the engine limps, easing to -30% at 100.
     state.damage = THREE.MathUtils.clamp(Number(state.damage) || 0, 0, 100);
     if (damageCooldown > 0) damageCooldown -= dt;
-    const damageFactor = state.damage > 80
-      ? 1 - 0.22 * ((state.damage - 80) / 20)
+    const damageFactor = state.damage > 75
+      ? 1 - 0.3 * ((state.damage - 75) / 25)
       : 1;
 
     const factor = state.speedFactor || 1;
@@ -1035,8 +1036,11 @@ export function createCar(scene, options = {}) {
 
     // Wheel spray by season/surface: rain = water, winter = snow powder,
     // off-road = dirt/dust. Low quality sprays half the particles.
+    const scrubbingNow = Math.abs(state.speed) > 8
+      && ((isBraking && Math.abs(state.speed) > 14) || state.drift > 0.35 || input.space);
     const sprayMode = currentSeason === 'winter' ? 'snow'
-      : isRaining ? 'rain' : offroad > 0.45 ? 'dirt' : null;
+      : isRaining ? 'rain'
+      : offroad > 0.55 && (Math.abs(state.speed) > 14 || scrubbingNow) ? 'dirt' : null;
     const spraying = Boolean(sprayMode) && Math.abs(state.speed) > 7;
     spray.visible = spraying;
     if (spraying) {
@@ -1067,11 +1071,13 @@ export function createCar(scene, options = {}) {
     // Dust cloud: dry off-road only (winter = snow spray, rain = wet spray,
     // both handled above; no dust then). Bigger/softer than the dirt spray,
     // trailing and billowing behind the rear wheels.
-    const dusting = offroad > 0.4 && Math.abs(state.speed) > 6
-      && currentSeason !== 'winter' && currentSeason !== 'rainy' && !isRaining;
+    // Dust only with a reason: hard brake/drift/handbrake scrubbing, or
+    // genuinely fast off-road. Normal paved/slow driving raises nothing.
+    const dusting = currentSeason !== 'winter' && currentSeason !== 'rainy' && !isRaining
+      && (scrubbingNow || (offroad > 0.55 && Math.abs(state.speed) > 14));
     dust.points.visible = dusting;
     if (dusting) {
-      const dustT = Math.min(1, Math.abs(state.speed) / 22) * offroad;
+      const dustT = Math.min(1, Math.abs(state.speed) / 22) * Math.max(offroad, scrubbingNow ? 0.55 : 0);
       dust.points.material.opacity = 0.07 + dustT * 0.15;
       dust.points.material.size = 1.15 + dustT * 0.9;
       dust.geo.setDrawRange(0, sprayQuality === 'high' ? dust.count : dust.count >> 1);
@@ -1097,16 +1103,18 @@ export function createCar(scene, options = {}) {
       dust.geo.attributes.position.needsUpdate = true;
     }
 
-    // Engine smoke above 50 damage: darker/thicker toward 100, rises from
-    // the hood and streams back with speed. Repair (damage = 0) stops it.
-    const smoking = state.damage > 50;
+    // Staged smoke, deliberately SMALL (never a huge white cloud):
+    // 55-74 light grey wisp, 75-91 black smoke, 92+ fire-orange plume.
+    const smoking = state.damage >= 55;
     smoke.points.visible = smoking;
     if (smoking) {
-      const smokeT = (state.damage - 50) / 50;
-      smoke.points.material.opacity = 0.16 + smokeT * 0.26;
-      smoke.points.material.size = 0.8 + smokeT * 0.7;
-      const grey = 0.58 - smokeT * 0.3;
-      smoke.points.material.color.setRGB(grey, grey, grey * 1.04);
+      const smokeT = Math.min(1, (state.damage - 55) / 45);
+      const onFire = state.damage >= 92;
+      smoke.points.material.opacity = onFire ? 0.34 : state.damage >= 75 ? 0.24 : 0.11;
+      smoke.points.material.size = onFire ? 0.72 : state.damage >= 75 ? 0.58 : 0.42;
+      if (onFire) smoke.points.material.color.setRGB(1.0, 0.42 + Math.random() * 0.18, 0.08);
+      else if (state.damage >= 75) smoke.points.material.color.setRGB(0.13, 0.13, 0.14);
+      else smoke.points.material.color.setRGB(0.52, 0.54, 0.56);
       smoke.geo.setDrawRange(0, sprayQuality === 'high' ? smoke.count : smoke.count >> 1);
       for (let i = 0; i < smoke.count; i++) {
         const j = i * 3;
@@ -1115,14 +1123,14 @@ export function createCar(scene, options = {}) {
         smoke.pos[j + 1] += smoke.vel[j + 1] * dt;
         smoke.pos[j + 2] += smoke.vel[j + 2] * dt;
         smoke.vel[j + 1] += 0.55 * dt; // hot smoke keeps rising
-        if (smoke.life[i] <= 0 || smoke.pos[j + 1] > 3.4) {
+        if (smoke.life[i] <= 0 || smoke.pos[j + 1] > 2.5) {
           smoke.pos[j] = (Math.random() - 0.5) * 0.7;
           smoke.pos[j + 1] = 0.92;
           smoke.pos[j + 2] = 1.75 + (Math.random() - 0.5) * 0.4;
           smoke.vel[j] = (Math.random() - 0.5) * 0.35;
           smoke.vel[j + 1] = 1.1 + Math.random() * 0.8 + smokeT * 0.7;
           smoke.vel[j + 2] = -Math.abs(state.speed) * 0.42 - 0.3;
-          smoke.life[i] = 1.0 + Math.random() * 0.9;
+          smoke.life[i] = 0.65 + Math.random() * 0.55;
         }
       }
       smoke.geo.attributes.position.needsUpdate = true;
@@ -1130,8 +1138,7 @@ export function createCar(scene, options = {}) {
 
     // Lay tire marks only when the tires are really scrubbing: hard brake at
     // speed, drift, or handbrake. Normal driving leaves nothing.
-    const scrubbing = Math.abs(state.speed) > 8
-      && ((isBraking && Math.abs(state.speed) > 14) || state.drift > 0.35 || input.space);
+    const scrubbing = scrubbingNow;
     if (scrubbing) {
       markAcc += Math.abs(state.speed) * dt;
       if (markAcc > 1.0) {
