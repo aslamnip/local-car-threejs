@@ -1894,6 +1894,13 @@ export async function createOsmWorld(scene) {
     { x: -3015, z: -1160, w: 44, d: 32, paved: false },
     { x: -3010, z: -760, w: 42, d: 30, paved: false },
     { x: -2985, z: -560, w: 48, d: 34, paved: false },
+    // Zone 6 (Sahibganj Kheyaghat) satellite: ponds break up the narrow
+    // winding east road; south toward Bhabir Ghat fields/ponds, sparse.
+    { x: 1085, z: -3480, w: 46, d: 32, paved: false },
+    { x: 1175, z: -3185, w: 40, d: 28, paved: false },
+    { x: 1045, z: -3050, w: 52, d: 36, paved: false },
+    { x: 1235, z: -2960, w: 48, d: 34, paved: false },
+    { x: 1120, z: -3850, w: 44, d: 30, paved: false },
   ];
   ponds.forEach((p) => { const g = buildPond(p, pondWaterMat); worldGroup.add(g); chunkGroups.push(g); });
 
@@ -1950,6 +1957,58 @@ export async function createOsmWorld(scene) {
       m.userData.isField = true;
       worldGroup.add(m); chunkGroups.push(m);
     });
+  }
+
+  // Zone 6 satellite fields: grove/field country SW of the ghat road and
+  // open plots south toward Bhabir Ghat; no invented bazaar frontage.
+  {
+    const zone6Fields = [
+      { x: 1020, z: -3320, w: 190, d: 150, c: 0x6db356 },
+      { x: 1180, z: -3680, w: 210, d: 160, c: 0x86c15e },
+      { x: 1080, z: -2880, w: 220, d: 170, c: 0x57a047 },
+      { x: 1320, z: -3020, w: 190, d: 150, c: 0xa8c256 },
+      { x: 980, z: -3980, w: 200, d: 150, c: 0x7fb069 },
+    ];
+    zone6Fields.forEach((f) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(f.w, f.d),
+        new THREE.MeshStandardMaterial({ color: f.c, roughness: 0.96 })
+      );
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(f.x, 0.02, f.z);
+      m.receiveShadow = true;
+      m.userData.isField = true;
+      worldGroup.add(m); chunkGroups.push(m);
+    });
+    // Sahibganj ghat landing: concrete steps down east of the shelter to
+    // a small moored boat. Satellite shows a near-empty landing, tiny
+    // structure and boat only -- no shop row. Steps/boat sit off-road.
+    const ghat = new THREE.Group();
+    ghat.position.set(1258, 0, -3319);
+    const stepMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.9 });
+    for (let i = 0; i < 4; i++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.35, 7), stepMat);
+      step.position.set(4 + i * 3.1, 0.55 - i * 0.16, 0);
+      step.receiveShadow = true;
+      ghat.add(step);
+    }
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x7c4a21, roughness: 0.85 });
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(11, 1.1, 2.6), hullMat);
+    hull.position.set(22, 0.45, 2);
+    hull.rotation.y = 0.5;
+    hull.castShadow = true;
+    const bow = new THREE.Mesh(new THREE.ConeGeometry(1.3, 3.4, 4), hullMat);
+    bow.position.set(27.6, 0.45, -0.6);
+    bow.rotation.set(0, Math.PI / 4, -Math.PI / 2);
+    bow.scale.set(1, 1, 0.55);
+    const boatRoof = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.5, 1.5, 5.5, 10, 1, false, 0, Math.PI),
+      new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.9, side: THREE.DoubleSide })
+    );
+    boatRoof.position.set(21, 1.0, 2);
+    boatRoof.rotation.set(0, 0.5, Math.PI / 2);
+    ghat.add(hull, bow, boatRoof);
+    worldGroup.add(ghat); chunkGroups.push(ghat);
   }
 
   // Playground / Football Field on the RIGHT (west) side of Hasnaina Mosque Road
@@ -2064,7 +2123,10 @@ export async function createOsmWorld(scene) {
     { type: 'hospital', w: 18, d: 10, label: 'জাহানারা ক্লিনিক অ্যান্ড ডায়াগনস্টিক সেন্টার', x: -560, z: -3700, color: '#ef4444' },
     { type: 'hospital', w: 16, d: 10, label: 'বাকেরগঞ্জ পশু হাসপাতাল', x: 790, z: -3950, color: '#ef4444' },
     { type: 'shop', label: 'বাকেরগঞ্জ গেস্ট হাউস', x: 860, z: -3710, color: '#ec4899' },
-    { type: 'shop', label: 'সাহেবগঞ্জ খেয়াঘাট', x: 212, z: -3620, color: '#0ea5e9' },
+    // Zone 6 satellite: ghat at real 22.5357771,90.3487569 -> (1248,-3319),
+    // near-empty landing with tiny shelter only, no shop row. Roadside
+    // mission stop snaps to the service road ~8m west, still reachable.
+    { type: 'hut', label: 'সাহেবগঞ্জ খেয়াঘাট', x: 1248, z: -3319, color: '#0ea5e9' },
     { type: 'shop', label: 'বাকেরগঞ্জ বাস স্ট্যান্ড মার্কেট', x: -406, z: -3893, color: '#f97316' },
     { type: 'shop', label: 'সাকুরা পরিবহন কাউন্টার, বাকেরগঞ্জ', x: -445, z: -4040, color: '#ef4444' },
     { type: 'mosque', label: 'বাকেরগঞ্জ বাস টার্মিনাল মসজিদ', x: -455, z: -3825, color: '#10b981' },
@@ -2530,6 +2592,12 @@ export async function createOsmWorld(scene) {
   // pond/field gap, then an institutional grove gap and the quiet
   // St Alfred's school/church/field core, then scattered homesteads south.
   const inZone5 = (x, z) => x > -3250 && x < -1900 && z > -2500 && z < -400;
+  // Zone 6 ONLY (satellite): Sahibganj Kheyaghat east of town. Density
+  // falls off west->east: town dense, health complex mid, then narrow
+  // winding grove road, scattered set-back houses, long gaps; ghat
+  // itself near-empty; south Bhabir Ghat fields/ponds sparse; far bank
+  // rural. No shop row anywhere on the east road.
+  const inZone6 = (x, z) => x >= 700 && x < 1750 && z > -4300 && z < -2700;
   const filteredOsmBuildings = allAutoHouses.filter((b) => {
     if (inZone1(b.x, b.z) && townOpen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < o.r)) return false;
     if (!b.town && inZone2(b.x, b.z)) {
@@ -2571,6 +2639,16 @@ export async function createOsmWorld(scene) {
       } else if (b.z < -700) {
         keep = 0.1; // St Alfred's core: compound west, open field east
       }
+      if (h > keep) return false;
+    }
+    if (!b.town && inZone6(b.x, b.z)) {
+      const h = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453) % 1;
+      let keep = 0.18; // east grove road: scattered set-back, long gaps
+      if (b.x < 900) keep = 0.65; // town edge stays dense
+      else if (b.x < 1100) keep = 0.4; // health complex mid stretch
+      if (b.z > -3050) keep = Math.min(keep, 0.15); // Bhabir Ghat south: fields/ponds
+      if (b.x >= 1400) keep = Math.min(keep, 0.15); // far bank rural
+      if (Math.hypot(b.x - 1248, b.z + 3319) < 190) keep = 0.08; // ghat near-empty
       if (h > keep) return false;
     }
     if (b.town) {
