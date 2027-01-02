@@ -3890,11 +3890,14 @@ export async function createOsmWorld(scene) {
   }
 
   // --- Near-player grass blades (cross planes, follows player, wind sway) ---
-  const NEAR_GRASS_HIGH = 1500;
-  const NEAR_GRASS_LOW = 400;
-  const nearGrassMat = new THREE.MeshStandardMaterial({
+  // Lag fix: 1500 blades refilled every 7m of travel was heavy on phones.
+  // 600 in a tighter 34m radius looks about as dense near the car; Low is
+  // minimal. Refill is throttled by distance AND time (see updateGrass).
+  const NEAR_GRASS_HIGH = 600;
+  const NEAR_GRASS_LOW = 120;
+  const nearGrassMat = new THREE.MeshLambertMaterial({
     map: createBladeTexture(), alphaTest: 0.36, side: THREE.DoubleSide,
-    roughness: 0.95, emissive: 0x2a4a1c, emissiveIntensity: 0.5,
+    emissive: 0x2a4a1c, emissiveIntensity: 0.5,
   });
   nearGrassMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = windUniforms.uTime;
@@ -3907,7 +3910,7 @@ export async function createOsmWorld(scene) {
       #ifdef USE_INSTANCING
         ngPhase = instanceMatrix[3][0] * 0.37 + instanceMatrix[3][2] * 0.29;
       #endif
-      transformed.x += sin(uTime * 2.9 + ngPhase) * uWindStrength * 0.11 * clamp(position.y * 1.6, 0.0, 1.0);`
+      transformed.x += sin(uTime * 2.2 + ngPhase) * uWindStrength * 0.07 * clamp(position.y * 1.6, 0.0, 1.0);`
     );
   };
   const nearGrassGeo = mergeGeometriesSimple([
@@ -3951,11 +3954,19 @@ export async function createOsmWorld(scene) {
 
   let nearGrassQuality = 'high';
   const nearGrassLast = { x: Infinity, z: Infinity };
-  function updateGrass(x, z, quality) {
+  let nearGrassLastTime = -Infinity;
+  function updateGrass(x, z, quality, elapsed) {
+    const qualityChanged = Boolean(quality) && quality !== nearGrassQuality;
     if (quality) nearGrassQuality = quality;
     const target = nearGrassQuality === 'low' ? NEAR_GRASS_LOW : NEAR_GRASS_HIGH;
     const moved = Math.hypot(x - nearGrassLast.x, z - nearGrassLast.z);
-    if (moved < 7 && nearGrassInst.count === target) return;
+    // Throttle: refill only after travelling 14m, and at most ~3x/second
+    // even at speed. Quality switches refill immediately.
+    if (!qualityChanged && nearGrassInst.count > 0) {
+      if (moved < 14) return;
+      if (elapsed !== undefined && elapsed - nearGrassLastTime < 0.35) return;
+    }
+    if (elapsed !== undefined) nearGrassLastTime = elapsed;
     nearGrassLast.x = x;
     nearGrassLast.z = z;
     const rand = seededRand(
@@ -3963,7 +3974,7 @@ export async function createOsmWorld(scene) {
     );
     let placed = 0;
     for (let i = 0; i < target * 4 && placed < target; i++) {
-      const r = 45 * Math.sqrt(rand());
+      const r = 34 * Math.sqrt(rand());
       const a = rand() * Math.PI * 2;
       const px = x + Math.cos(a) * r;
       const pz = z + Math.sin(a) * r;
@@ -4114,7 +4125,7 @@ export async function createOsmWorld(scene) {
     flowerInst.visible = !low;
     cloudInst.visible = !low;
     windUniforms.uWindStrength.value = low ? 0 : 1.0;
-    // Low also cuts near-player grass 1500 -> 400 (chunk view scale above
+    // Low also cuts near-player grass 600 -> 120 (chunk view scale above
     // already halves detail draw distance for everything instanced/grouped).
     if (carPos) {
       updateGrass(carPos.x, carPos.z, quality);
@@ -4132,7 +4143,7 @@ export async function createOsmWorld(scene) {
       lastCloudLayout = elapsed;
       layoutClouds(elapsed);
     }
-    if (carPos) { updateChunks(carPos.x, carPos.z); updateGrass(carPos.x, carPos.z); }
+    if (carPos) { updateChunks(carPos.x, carPos.z); } // grass: main.js, throttled
     peopleList.forEach((p) => {
       // Walk strictly PARALLEL to the road shoulder
       p.walkOffset += p.walkDir * 1.15 * dt;

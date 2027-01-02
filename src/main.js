@@ -337,6 +337,10 @@ function selectMode(next) {
       : MODE_NOTES[next];
   }
   startBtn.textContent = MODE_START_LABEL[next];
+  // Race Route selector belongs to Race mode only — keep the main menu
+  // clean for Free/Taxi/Police. The saved route still applies when racing.
+  const raceRouteGroup = document.getElementById('race-route-group');
+  if (raceRouteGroup) raceRouteGroup.classList.toggle('hidden', next !== 'race');
 }
 document.getElementById('mode-controls').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-mode]');
