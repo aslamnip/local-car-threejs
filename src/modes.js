@@ -2,11 +2,16 @@ import * as THREE from 'three';
 import { buildTrunkPath } from './roadgraph.js';
 
 // Race + Police modes (Real Area only).
-// Race: player + 3 AI on the big C&B/N8 road toward Payra Bridge,
-// checkpoints, countdown, live position, finish reward.
+// Race: player + 3 AI, checkpoints, countdown, live position, finish
+// reward. Routes rotate highway -> village -> bridge after each finished
+// race; setRaceRoute('highway'|'village'|'bridge') pins one route and
+// setRaceRoute('auto') resumes rotation. Highway = C&B/N8 trunk run,
+// village = small-road graph route, bridge = trunk run across Payra Bridge.
 // Police: siren car chases a fleeing criminal who prefers small village
 // roads; catch by staying close (bust meter) or contact damage. No
-// shooting/blood. Fail on timeout or losing him for too long.
+// shooting/blood. Fail on timeout or losing him for too long. Difficulty
+// level (localStorage 'ld3d-police-level', 1..10) rises on each catch and
+// drops by one on escape, so a too-hard level is never a permanent wall.
 
 function box(w, h, d, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -124,14 +129,53 @@ export function createModes(scene, world, graph, car, hooks = {}) {
   let elapsed = 0;
   let result = null;
 
-  // Race state
-  let raceStartDist = 0;
-  let raceFinishDist = 0;
-  let checkpoints = [];
+  // Race state. Racers/player progress = metres along racePath (polyline),
+  // whatever route built it, so AI/checkpoints work the same on all routes.
+  const RACE_ROUTES = ['highway', 'village', 'bridge'];
+  const ROUTE_META = {
+    highway: { name: '🛣️ C&B Highway', rewards: [300, 200, 120, 60], aiBase: 33, cornerMax: 38, cornerMin: 24 },
+    village: { name: '🏘️ Village Roads', rewards: [250, 170, 100, 50], aiBase: 24.5, cornerMax: 30, cornerMin: 15 },
+    bridge: { name: '🌉 Payra Bridge Run', rewards: [400, 280, 160, 80], aiBase: 33.5, cornerMax: 38, cornerMin: 24 },
+  };
+  let raceRoute = 'highway'; // route the next race will use (rotates/pinned)
+  let activeRaceRoute = 'highway'; // route of the race in progress
+  let raceRoutePinned = false;
+  let racePath = [];
+  let raceCum = [0];
+  let raceLength = 0;
+  let checkpoints = []; // [{x, z, at}] at = metres along racePath
   let nextCheckpoint = 0;
   let playerProgress = 0;
 
   // Police state
+  const POLICE_LEVEL_KEY = 'ld3d-police-level';
+  const POLICE_MAX_LEVEL = 10;
+  let policeLevel = 1;
+  try {
+    policeLevel = Math.max(1, Math.min(POLICE_MAX_LEVEL,
+      parseInt(localStorage.getItem(POLICE_LEVEL_KEY), 10) || 1));
+  } catch (e) { /* storage unavailable: level 1 */ }
+  function savePoliceLevel() {
+    try { localStorage.setItem(POLICE_LEVEL_KEY, String(policeLevel)); } catch (e) { /* ignore */ }
+  }
+  // Scaling knobs for the current level (t = 0 at level 1, capped at 9).
+  function policeTuning() {
+    const t = Math.min(policeLevel - 1, POLICE_MAX_LEVEL - 1);
+    return {
+      t,
+      topSpeed: 19 + Math.min(6, t * 0.8), // 68 -> 90 KM/H, player cap 140
+      accel: 10 + Math.min(6, t * 0.7),
+      turnRate: 2.2 + Math.min(0.9, t * 0.12),
+      sharpSlow: 0.45 + Math.min(0.2, t * 0.025),
+      mediumSlow: 0.65 + Math.min(0.18, t * 0.022),
+      routeCandidates: 14 + Math.min(16, t * 2),
+      trunkPenalty: Math.max(2.5, 7 - t * 0.5), // high levels use highway too
+      bustRate: Math.max(10.5, 16 - t * 0.6),
+      lostLimit: Math.max(8, 12 - t * 0.4),
+      timeLimit: 180 + Math.min(90, t * 10),
+      reward: 250 + t * 50,
+    };
+  }
   let bustMeter = 0; // 0..100, fills while close
   let damage = 0; // 0..100 from contact
   let lostTimer = 0;
@@ -145,31 +189,161 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     crimMarker.visible = false;
   }
 
-  function startRace() {
-    // Start on the C&B road near spawn latitude, race south (+dist is
-    // northward in trunk sampling, so race toward decreasing dist/bridge).
-    // trunk.sample: dist 0 = far south (bridge end), total = far north.
-    // Player spawn z~56; find its dist, race south toward the bridge.
-    const spawnDist = trunk.nearestDist(world.spawnPoint.x, world.spawnPoint.z);
-    raceFinishDist = Math.max(120, spawnDist - 2600);
-    raceStartDist = Math.min(trunk.total - 80, raceFinishDist + 2600);
-    checkpoints = [];
-    for (let d = raceStartDist - 520; d > raceFinishDist + 200; d -= 520) checkpoints.push(d);
-    checkpoints.push(raceFinishDist);
-    nextCheckpoint = 0;
-    playerProgress = raceStartDist;
+  function setRaceRoute(route) {
+    if (route === 'auto' || route === null || route === undefined) {
+      raceRoutePinned = false;
+      return raceRoute;
+    }
+    if (!RACE_ROUTES.includes(route)) return raceRoute;
+    raceRoute = route;
+    raceRoutePinned = true;
+    return raceRoute;
+  }
 
-    const start = trunk.sample(raceStartDist);
-    const heading = Math.atan2(-start.dirX, -start.dirZ); // toward bridge (south)
-    // Grid: player right lane, AI staggered left/right/ahead slightly.
-    const px = -start.dirZ;
-    const pz = start.dirX;
-    car.teleport(start.x + px * 3.4, start.z + pz * 3.4, heading);
-    const lanes = [-3.4, 3.4, -3.4];
+  function buildRacePath(points) {
+    racePath = points.filter((pt, i) => i === 0
+      || Math.hypot(pt.x - points[i - 1].x, pt.z - points[i - 1].z) > 2);
+    raceCum = [0];
+    for (let i = 1; i < racePath.length; i++) {
+      raceCum.push(raceCum[i - 1]
+        + Math.hypot(racePath[i].x - racePath[i - 1].x, racePath[i].z - racePath[i - 1].z));
+    }
+    raceLength = raceCum[raceCum.length - 1] || 0;
+  }
+
+  // Point + direction at `d` metres along racePath (extrapolates past ends
+  // so AI can grid up slightly behind the start line).
+  function sampleRacePath(d) {
+    if (!racePath.length) return { x: 0, z: 0, dirX: 0, dirZ: 1 };
+    if (racePath.length === 1) return { x: racePath[0].x, z: racePath[0].z, dirX: 0, dirZ: 1 };
+    let i = 0;
+    if (d <= 0) i = 0;
+    else if (d >= raceLength) i = racePath.length - 2;
+    else {
+      let lo = 0;
+      let hi = raceCum.length - 1;
+      while (lo < hi - 1) {
+        const mid = (lo + hi) >> 1;
+        if (raceCum[mid] <= d) lo = mid; else hi = mid;
+      }
+      i = lo;
+    }
+    const a = racePath[i];
+    const b = racePath[i + 1];
+    const segLen = raceCum[i + 1] - raceCum[i] || 1;
+    const t = (d - raceCum[i]) / segLen;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.hypot(dx, dz) || 1;
+    return { x: a.x + dx * t, z: a.z + dz * t, dirX: dx / len, dirZ: dz / len };
+  }
+
+  // Player progress along racePath; search window around last progress so a
+  // path that passes near itself cannot teleport progress across the map.
+  function nearestRaceProgress(x, z) {
+    let bestD = playerProgress;
+    let bestDistSq = Infinity;
+    const search = (from, to) => {
+      for (let i = 0; i < racePath.length - 1; i++) {
+        if (raceCum[i + 1] < from || raceCum[i] > to) continue;
+        const a = racePath[i];
+        const b = racePath[i + 1];
+        const vx = b.x - a.x;
+        const vz = b.z - a.z;
+        const l2 = vx * vx + vz * vz || 1;
+        let t = ((x - a.x) * vx + (z - a.z) * vz) / l2;
+        t = Math.max(0, Math.min(1, t));
+        const px = a.x + t * vx;
+        const pz = a.z + t * vz;
+        const dSq = (x - px) ** 2 + (z - pz) ** 2;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestD = raceCum[i] + t * (raceCum[i + 1] - raceCum[i]);
+        }
+      }
+    };
+    search(playerProgress - 280, playerProgress + 380);
+    if (bestDistSq === Infinity) search(-Infinity, Infinity);
+    return bestD;
+  }
+
+  function trunkRacePoints(startDist, finishDist) {
+    // trunk.sample: dist 0 = far south (bridge end), total = far north.
+    // Travel is southward, so points run startDist -> finishDist.
+    const pts = [];
+    for (let d = startDist; d > finishDist; d -= 40) {
+      const sm = trunk.sample(d);
+      pts.push({ x: sm.x, z: sm.z });
+    }
+    const end = trunk.sample(finishDist);
+    pts.push({ x: end.x, z: end.z });
+    return pts;
+  }
+
+  function villageRacePoints() {
+    // Small-road route through the graph: trunk edges penalised x8, target
+    // a destination whose road route is roughly 1.3-2.4 km.
+    if (!graph || !graph.shortestPath || !graph.randomNodeNear) return null;
+    const spawn = world.spawnPoint;
+    let best = null;
+    for (let tries = 0; tries < 8; tries++) {
+      const node = graph.randomNodeNear(spawn.x, spawn.z, 650, 1100);
+      const path = graph.shortestPath(spawn.x, spawn.z, node.x, node.z, 8);
+      if (!path || path.length < 4) continue;
+      let len = 0;
+      for (let i = 1; i < path.length; i++) {
+        len += Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
+      }
+      if (!best || Math.abs(len - 1800) < Math.abs(best.len - 1800)) best = { path, len };
+      if (len >= 1300 && len <= 2400) break;
+    }
+    return best && best.len > 500 ? best.path.map((pt) => ({ x: pt.x, z: pt.z })) : null;
+  }
+
+  function startRace() {
+    const spawnDist = trunk.nearestDist(world.spawnPoint.x, world.spawnPoint.z);
+    if (raceRoute === 'village') {
+      const pts = villageRacePoints();
+      if (pts) buildRacePath(pts);
+      else raceRoute = 'highway'; // graph unavailable: fall back, stay honest in info
+    }
+    if (raceRoute === 'bridge') {
+      // Start ~3 km north of the south (bridge) end, finish across the
+      // Payra Bridge near the far toll end of the trunk centreline.
+      const finishDist = Math.max(60, Math.min(200, trunk.total * 0.02));
+      const startDist = Math.min(trunk.total - 80, finishDist + 3000);
+      buildRacePath(trunkRacePoints(startDist, finishDist));
+    } else if (raceRoute === 'highway') {
+      // Original run: from spawn latitude south toward the bridge, 2.6 km.
+      const finishDist = Math.max(120, spawnDist - 2600);
+      const startDist = Math.min(trunk.total - 80, finishDist + 2600);
+      buildRacePath(trunkRacePoints(startDist, finishDist));
+    }
+
+    activeRaceRoute = raceRoute;
+    const cpEvery = raceRoute === 'village' ? 400 : 520;
+    checkpoints = [];
+    for (let d = cpEvery; d < raceLength - 220; d += cpEvery) {
+      const sm = sampleRacePath(d);
+      checkpoints.push({ x: sm.x, z: sm.z, at: d });
+    }
+    const fin = sampleRacePath(raceLength);
+    checkpoints.push({ x: fin.x, z: fin.z, at: raceLength });
+    nextCheckpoint = 0;
+    playerProgress = 0;
+
+    const start = sampleRacePath(0);
+    const heading = Math.atan2(start.dirX, start.dirZ);
+    const rx = start.dirZ; // right of travel direction
+    const rz = -start.dirX;
+    const laneHalf = raceRoute === 'village' ? 2.2 : 3.4;
+    car.teleport(start.x + rx * laneHalf, start.z + rz * laneHalf, heading);
+    const lanes = [-laneHalf, laneHalf, -laneHalf];
+    const meta = ROUTE_META[raceRoute];
     racers.forEach((r, i) => {
-      r.dist = raceStartDist - i * 9 - 4;
+      r.dist = 6 - i * 9; // staggered grid, slight head start like before
       r.lane = lanes[i];
-      r.baseSpeed = 33 + i * 1.5; // ~119-130 KM/H vs player 140 cap (1x)
+      r.baseSpeed = meta.aiBase + i * 1.5; // highway ~119-130 KM/H vs player 140 cap
       r.speed = 0;
       r.finished = false;
       r.mesh.visible = true;
@@ -184,11 +358,11 @@ export function createModes(scene, world, graph, car, hooks = {}) {
   }
 
   function placeRacer(r) {
-    const s = trunk.sample(r.dist);
-    r.x = s.x + -s.dirZ * r.lane;
-    r.z = s.z + s.dirX * r.lane;
+    const sm = sampleRacePath(r.dist);
+    r.x = sm.x + sm.dirZ * r.lane;
+    r.z = sm.z - sm.dirX * r.lane;
     r.mesh.position.set(r.x, 0.14, r.z);
-    r.mesh.rotation.y = Math.atan2(-s.dirX, -s.dirZ);
+    r.mesh.rotation.y = Math.atan2(sm.dirX, sm.dirZ);
   }
 
   function moveRingToCheckpoint() {
@@ -196,8 +370,8 @@ export function createModes(scene, world, graph, car, hooks = {}) {
       ring.visible = false;
       return;
     }
-    const s = trunk.sample(checkpoints[nextCheckpoint]);
-    ring.position.set(s.x, 0.26, s.z);
+    const cp = checkpoints[nextCheckpoint];
+    ring.position.set(cp.x, 0.26, cp.z);
     ringMat.color.setHex(nextCheckpoint === checkpoints.length - 1 ? 0x22c55e : 0xfacc15);
     beamMat.color.copy(ringMat.color);
   }
@@ -206,7 +380,8 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     car.resetPosition();
     siren.group.visible = true;
     // Criminal starts ~180m away on a (preferably small) road.
-    const node = graph.randomNodeNear(car.state.x, car.state.z, 150, 240);
+    const node = graph.randomNodeNear(car.state.x, car.state.z,
+      150 + policeTuning().t * 10, 240 + policeTuning().t * 14);
     criminal.x = node.x;
     criminal.z = node.z;
     criminal.speed = 0;
@@ -219,7 +394,7 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     bustMeter = 0;
     damage = 0;
     lostTimer = 0;
-    policeTimer = 180;
+    policeTimer = policeTuning().timeLimit;
     ring.visible = false;
     state = 'countdown';
     countdown = 1.2;
@@ -243,83 +418,107 @@ export function createModes(scene, world, graph, car, hooks = {}) {
   }
 
   function finishRace(playerPos) {
-    const ahead = racers.filter((r) => r.dist < playerProgress).length;
+    const ahead = racers.filter((r) => r.dist > playerProgress).length;
     const position = ahead + 1;
-    const reward = [300, 200, 120, 60][position - 1] || 60;
+    const meta = ROUTE_META[raceRoute];
+    const reward = meta.rewards[position - 1] || meta.rewards[3];
     state = 'finished';
     result = {
       title: position === 1 ? '🏆 Race Won!' : `🏁 Finished ${position}${['st', 'nd', 'rd', 'th'][position - 1]}`,
-      detail: `Time ${elapsed.toFixed(1)}s • Reward +৳${reward}`,
+      detail: `${meta.name} • Time ${elapsed.toFixed(1)}s • Reward +৳${reward}`,
       reward,
+      route: raceRoute,
+      routeName: meta.name,
+      position,
     };
+    // Rotate to the next route for the following race unless pinned.
+    if (!raceRoutePinned) {
+      raceRoute = RACE_ROUTES[(RACE_ROUTES.indexOf(raceRoute) + 1) % RACE_ROUTES.length];
+    }
     if (hooks.onReward) hooks.onReward(reward);
     if (hooks.onFinish) hooks.onFinish(result);
   }
 
   function updateRace(dt, playerPos) {
-    // Player progress = trunk dist (smaller = closer to bridge/finish).
-    playerProgress = trunk.nearestDist(playerPos.x, playerPos.z);
+    playerProgress = nearestRaceProgress(playerPos.x, playerPos.z);
+    const meta = ROUTE_META[activeRaceRoute];
     racers.forEach((r) => {
       if (r.finished) return;
-      // Rubber-banding: AI eases off when far ahead, pushes when behind,
-      // so the race stays close but beatable at the player's 140 cap.
-      const gap = playerProgress - r.dist; // >0 player behind
-      const rubber = THREE.MathUtils.clamp(gap * 0.012, -4.5, 3.5);
-      // Corner slowing: look ahead on the trunk path, brake for bends
-      // (reasonable, not crawling — floor is ~86 KM/H).
-      const here = trunk.sample(r.dist);
-      const aheadPt = trunk.sample(Math.max(raceFinishDist, r.dist - 90));
+      // Rubber-banding: AI eases off when ahead of the player, pushes when
+      // behind, so the race stays close but beatable at the 140 cap.
+      const gap = r.dist - playerProgress; // >0 AI ahead
+      const rubber = THREE.MathUtils.clamp(-gap * 0.012, -3.5, 4.5);
+      // Corner slowing: look ahead on the route, brake for bends.
+      const here = sampleRacePath(r.dist);
+      const lookAhead = activeRaceRoute === 'village' ? 55 : 90;
+      const aheadPt = sampleRacePath(Math.min(raceLength, r.dist + lookAhead));
       const bend = Math.abs(here.dirX * aheadPt.dirZ - here.dirZ * aheadPt.dirX);
-      const cornerCap = THREE.MathUtils.clamp(38 - bend * 55, 24, 38);
+      const cornerCap = THREE.MathUtils.clamp(
+        meta.cornerMax - bend * 55, meta.cornerMin, meta.cornerMax);
       const target = Math.min(r.baseSpeed + rubber, cornerCap);
       r.speed += THREE.MathUtils.clamp(target - r.speed, -18 * dt, 13 * dt);
-      r.dist -= r.speed * dt;
-      if (r.dist <= raceFinishDist) {
-        r.dist = raceFinishDist;
+      r.dist += r.speed * dt;
+      if (r.dist >= raceLength) {
+        r.dist = raceLength;
         r.finished = true;
       }
       placeRacer(r);
     });
-    // Checkpoint pass (within 26m of ring centre).
+    // Checkpoint pass (within 30m of ring centre); last checkpoint = finish.
     if (nextCheckpoint < checkpoints.length) {
-      const s = trunk.sample(checkpoints[nextCheckpoint]);
-      if (Math.hypot(playerPos.x - s.x, playerPos.z - s.z) < 30) {
+      const cp = checkpoints[nextCheckpoint];
+      if (Math.hypot(playerPos.x - cp.x, playerPos.z - cp.z) < 30) {
         nextCheckpoint++;
         if (hooks.onCheckpoint) hooks.onCheckpoint(nextCheckpoint, checkpoints.length);
         moveRingToCheckpoint();
+        if (nextCheckpoint >= checkpoints.length) finishRace(playerPos);
       }
     }
-    const position = racers.filter((r) => r.dist < playerProgress).length + 1;
-    if (playerProgress <= raceFinishDist + 12) {
+    if (state === 'running' && playerProgress >= raceLength - 12) {
       finishRace(playerPos);
     }
+    const position = racers.filter((r) => r.dist > playerProgress).length + 1;
+    const cp = checkpoints[Math.min(nextCheckpoint, checkpoints.length - 1)];
     return {
       badge: `RACE ${position}/4`,
       label: nextCheckpoint < checkpoints.length
-        ? `Checkpoint ${nextCheckpoint + 1}/${checkpoints.length}`
+        ? `Checkpoint ${nextCheckpoint + 1}/${checkpoints.length} • ${meta.name}`
         : 'Finish!',
-      dist: Math.max(0, Math.round(playerProgress - raceFinishDist)),
+      dist: Math.max(0, Math.round(raceLength - playerProgress)),
+      route: activeRaceRoute,
+      routeName: meta.name,
+      position,
+      checkpoint: Math.min(nextCheckpoint + 1, checkpoints.length),
+      checkpointsTotal: checkpoints.length,
+      targetX: cp ? cp.x : undefined,
+      targetZ: cp ? cp.z : undefined,
     };
   }
 
   function criminalPickRoute(playerPos) {
-    // Flee away from player, preferring small roads (trunk penalty x7).
+    // Flee away from player, preferring small roads. Higher levels sample
+    // more candidates, weight distance from the player more (less random),
+    // aim farther away, and are more willing to use the highway.
+    const tune = policeTuning();
     let best = null;
     let bestScore = -Infinity;
-    for (let i = 0; i < 14; i++) {
-      const node = graph.randomNodeNear(criminal.x, criminal.z, 260, 520);
+    for (let i = 0; i < tune.routeCandidates; i++) {
+      const node = graph.randomNodeNear(criminal.x, criminal.z,
+        260 + tune.t * 15, 520 + tune.t * 25);
       const away = Math.hypot(node.x - playerPos.x, node.z - playerPos.z);
-      const score = away + Math.random() * 120;
+      const score = away * (1 + tune.t * 0.06)
+        + Math.random() * Math.max(40, 120 - tune.t * 8);
       if (score > bestScore) {
         bestScore = score;
         best = node;
       }
     }
-    criminal.path = graph.shortestPath(criminal.x, criminal.z, best.x, best.z, 7);
+    criminal.path = graph.shortestPath(criminal.x, criminal.z, best.x, best.z, tune.trunkPenalty);
     criminal.pathIdx = 0;
   }
 
   function updatePolice(dt, playerPos, playerSpeedKmh) {
+    const tune = policeTuning();
     policeTimer -= dt;
     const distToPlayer = Math.hypot(criminal.x - playerPos.x, criminal.z - playerPos.z);
 
@@ -342,15 +541,15 @@ export function createModes(scene, world, graph, car, hooks = {}) {
           const a2 = Math.atan2(nextWp.x - wp.x, nextWp.z - wp.z);
           let da = Math.abs(a2 - a1);
           if (da > Math.PI) da = Math.PI * 2 - da;
-          turnSlow = da > 1.1 ? 0.45 : da > 0.6 ? 0.65 : 1;
+          turnSlow = da > 1.1 ? tune.sharpSlow : da > 0.6 ? tune.mediumSlow : 1;
         }
-        const targetSpeed = 19 * turnSlow; // ~68 KM/H max, catchable
-        criminal.speed += THREE.MathUtils.clamp(targetSpeed - criminal.speed, -20 * dt, 10 * dt);
+        const targetSpeed = tune.topSpeed * turnSlow; // 68 KM/H at Lv1, 90 at Lv10
+        criminal.speed += THREE.MathUtils.clamp(targetSpeed - criminal.speed, -20 * dt, tune.accel * dt);
         const targetHeading = Math.atan2(dx, dz);
         let dh = targetHeading - criminal.heading;
         while (dh > Math.PI) dh -= Math.PI * 2;
         while (dh < -Math.PI) dh += Math.PI * 2;
-        criminal.heading += THREE.MathUtils.clamp(dh, -2.2 * dt, 2.2 * dt);
+        criminal.heading += THREE.MathUtils.clamp(dh, -tune.turnRate * dt, tune.turnRate * dt);
         criminal.x += Math.sin(criminal.heading) * criminal.speed * dt;
         criminal.z += Math.cos(criminal.heading) * criminal.speed * dt;
       }
@@ -367,7 +566,7 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     siren.blueMat.emissiveIntensity = flash ? 0.3 : 3.2;
 
     // Bust meter fills while close; contact adds damage. Either wins.
-    if (distToPlayer < 16) bustMeter = Math.min(100, bustMeter + dt * 16);
+    if (distToPlayer < 16) bustMeter = Math.min(100, bustMeter + dt * tune.bustRate);
     else bustMeter = Math.max(0, bustMeter - dt * 5);
     if (distToPlayer < 4.6 && playerSpeedKmh > 18) {
       damage = Math.min(100, damage + dt * 55);
@@ -377,32 +576,49 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     else lostTimer = Math.max(0, lostTimer - dt * 2);
 
     if (bustMeter >= 100 || damage >= 100) {
-      const reward = 250;
+      const reward = tune.reward;
+      const clearedLevel = policeLevel;
+      policeLevel = Math.min(POLICE_MAX_LEVEL, policeLevel + 1);
+      savePoliceLevel();
       state = 'finished';
       result = {
         title: '🚓 অপরাধী ধরা পড়েছে!',
-        detail: `Time ${elapsed.toFixed(1)}s • Reward +৳${reward}`,
+        detail: `Level ${clearedLevel} cleared • Time ${elapsed.toFixed(1)}s • Reward +৳${reward}`
+          + (policeLevel > clearedLevel ? ` • Next: Level ${policeLevel}` : ' • Max level!'),
         reward,
+        level: clearedLevel,
+        nextLevel: policeLevel,
       };
       criminal.speed = 0;
       crimMarker.visible = false;
       if (hooks.onReward) hooks.onReward(reward);
       if (hooks.onFinish) hooks.onFinish(result);
-    } else if (policeTimer <= 0 || lostTimer > 12) {
+    } else if (policeTimer <= 0 || lostTimer > tune.lostLimit) {
+      const failedLevel = policeLevel;
+      policeLevel = Math.max(1, policeLevel - 1);
+      savePoliceLevel();
       state = 'finished';
       result = {
         title: '💨 অপরাধী পালিয়ে গেছে',
-        detail: lostTimer > 12 ? 'You lost him. Try again!' : 'Time up. Try again!',
+        detail: (lostTimer > tune.lostLimit ? 'You lost him. ' : 'Time up. ')
+          + (policeLevel < failedLevel
+            ? `Level drops to ${policeLevel}. Try again!`
+            : 'Try again!'),
         reward: 0,
+        level: failedLevel,
+        nextLevel: policeLevel,
       };
       if (hooks.onFinish) hooks.onFinish(result);
     }
 
     const meter = Math.round(Math.max(bustMeter, damage));
     return {
-      badge: 'POLICE',
+      badge: `POLICE Lv${policeLevel}`,
       label: `ধরুন! Bust ${meter}% • ${Math.max(0, Math.ceil(policeTimer))}s`,
       dist: Math.round(distToPlayer),
+      level: policeLevel,
+      bustMeter: meter,
+      timeLeft: Math.max(0, Math.ceil(policeTimer)),
       targetX: criminal.x,
       targetZ: criminal.z,
     };
@@ -413,13 +629,19 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     if (state === 'countdown') {
       countdown -= dt;
       if (countdown <= 0) state = 'running';
+      const cp = mode === 'race' ? checkpoints[nextCheckpoint] : null;
       return {
-        badge: mode === 'race' ? 'RACE' : 'POLICE',
-        label: countdown > 0.4 ? `Ready… ${Math.ceil(countdown)}` : 'GO!',
+        badge: mode === 'race' ? 'RACE' : `POLICE Lv${policeLevel}`,
+        label: (countdown > 0.4 ? `Ready… ${Math.ceil(countdown)}` : 'GO!')
+          + (mode === 'race' ? ` • ${ROUTE_META[activeRaceRoute].name}` : ''),
         dist: mode === 'police'
-          ? Math.round(Math.hypot(criminal.x - playerPos.x, criminal.z - playerPos.z)) : 0,
-        targetX: mode === 'police' ? criminal.x : undefined,
-        targetZ: mode === 'police' ? criminal.z : undefined,
+          ? Math.round(Math.hypot(criminal.x - playerPos.x, criminal.z - playerPos.z))
+          : Math.round(raceLength),
+        route: mode === 'race' ? activeRaceRoute : undefined,
+        routeName: mode === 'race' ? ROUTE_META[activeRaceRoute].name : undefined,
+        level: mode === 'police' ? policeLevel : undefined,
+        targetX: mode === 'police' ? criminal.x : (cp ? cp.x : undefined),
+        targetZ: mode === 'police' ? criminal.z : (cp ? cp.z : undefined),
         countdown: true,
       };
     }
@@ -450,8 +672,20 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     get criminalPos() { return { x: criminal.x, z: criminal.z }; },
     get checkpointPos() {
       if (mode !== 'race' || nextCheckpoint >= checkpoints.length) return null;
-      const s = trunk.sample(checkpoints[nextCheckpoint]);
-      return { x: s.x, z: s.z, isFinish: nextCheckpoint === checkpoints.length - 1 };
+      const cp = checkpoints[nextCheckpoint];
+      return { x: cp.x, z: cp.z, isFinish: nextCheckpoint === checkpoints.length - 1 };
+    },
+    setRaceRoute,
+    get raceRoute() { return raceRoute; },
+    get routeName() {
+      return ROUTE_META[mode === 'race' ? activeRaceRoute : raceRoute].name;
+    },
+    get level() { return policeLevel; },
+    get policeLevel() { return policeLevel; },
+    setPoliceLevel(n) {
+      policeLevel = Math.max(1, Math.min(POLICE_MAX_LEVEL, Math.round(n) || 1));
+      savePoliceLevel();
+      return policeLevel;
     },
   };
 }

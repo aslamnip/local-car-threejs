@@ -80,6 +80,14 @@
         </button>
       </div>
       <p class="mode-note" id="mode-note">Taxi pick &amp; drop mission</p>
+      <div class="control-group race-route-group">
+        <label class="group-label">Race Route</label>
+        <div class="pill-grid" id="race-route-controls">
+          <button type="button" class="pill-btn active" data-route="highway">C&amp;B Highway</button>
+          <button type="button" class="pill-btn" data-route="village">Village Road</button>
+          <button type="button" class="pill-btn" data-route="bridge">Payra Bridge</button>
+        </div>
+      </div>
 
       <div class="action-row menu-tabs">
         <button type="button" id="settings-tab-btn" class="action-btn">⚙ Settings</button>
@@ -136,6 +144,15 @@
           </div>
         </div>
         <div class="control-group">
+          <label class="group-label">Cars (unlock with ৳)</label>
+          <div class="upgrade-grid" id="car-controls">
+            <button type="button" class="pill-btn active" data-car="default" data-cost="0">BMW i8 (Free)</button>
+            <button type="button" class="pill-btn" data-car="sedan" data-cost="300">Sedan (৳300)</button>
+            <button type="button" class="pill-btn" data-car="pickup" data-cost="500">Pickup (৳500)</button>
+            <button type="button" class="pill-btn" data-car="micro" data-cost="200">Microbus (৳200)</button>
+          </div>
+        </div>
+        <div class="control-group">
           <label class="group-label">Garage Upgrades</label>
           <div class="upgrade-grid" id="upgrade-controls">
             <button type="button" class="pill-btn" data-upgrade="engine" data-cost="50">Engine 280 (৳50)</button>
@@ -178,6 +195,12 @@
     <button type="button" id="exit-btn" class="exit-btn">Exit</button>
   </div>
   <div id="criminal-arrow" class="criminal-arrow hidden">🔴 অপরাধী <span id="criminal-arrow-dist"></span></div>
+  <div id="toast" class="toast hidden"></div>
+  <div id="fullmap-overlay" class="fullmap-overlay hidden">
+    <div class="fullmap-head"><span>🗺 বাকেরগঞ্জ — লেবুখালী</span><button type="button" id="fullmap-close" class="action-btn">✕ Close</button></div>
+    <canvas id="fullmap-canvas" width="900" height="900"></canvas>
+    <div class="fullmap-legend">🔵 You &nbsp; 🟢 Target &nbsp; 🔴 Criminal &nbsp; 🟠 Checkpoint &nbsp; ⛽ Fuel</div>
+  </div>
   <canvas id="minimap-canvas" width="136" height="136" class="minimap hidden" aria-label="Area road minimap"></canvas>
 
   <!-- Touch Controls (only on coarse-pointer / touch screens while driving) -->

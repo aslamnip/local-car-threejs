@@ -712,5 +712,7 @@ export function createWorld(scene) {
     windUniforms,
     obstacles,
     updateWorld,
+    updateGrass: () => {},
+    fuelStations: [],
   };
 }

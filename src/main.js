@@ -151,6 +151,56 @@ function applyUpgradesToCar() {
 }
 applyUpgradesToCar();
 
+// Toast helper
+const toastEl = document.getElementById('toast');
+let toastTimer = 0;
+function showToast(msg) {
+  if (!toastEl) return;
+  toastEl.textContent = msg;
+  toastEl.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2600);
+}
+
+// Garage unlockable cars (persisted)
+const CARS_KEY = 'ld3d_cars';
+let carGarage = { owned: { default: true }, selected: 'default' };
+try { carGarage = { ...carGarage, ...JSON.parse(localStorage.getItem(CARS_KEY) || '{}') }; } catch {}
+function applyCarGarage() {
+  if (car.setBodyStyle) car.setBodyStyle(carGarage.selected);
+  document.querySelectorAll('#car-controls [data-car]').forEach((btn) => {
+    const k = btn.dataset.car;
+    btn.classList.toggle('active', carGarage.selected === k);
+    btn.classList.toggle('owned', Boolean(carGarage.owned[k]));
+    if (carGarage.owned[k] && k !== 'default') btn.textContent = btn.textContent.replace(/\(৳\d+\)/, '✓');
+  });
+}
+applyCarGarage();
+document.getElementById('car-controls').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-car]');
+  if (!btn) return;
+  const k = btn.dataset.car; const cost = Number(btn.dataset.cost);
+  if (!carGarage.owned[k]) {
+    if (!(missions && missions.spendTk(cost))) { showToast(`৳${cost} লাগবে — wallet-এ টাকা কম`); return; }
+    carGarage.owned[k] = true; audio.init(); audio.playCashChime();
+    showToast('নতুন গাড়ি unlock হলো! 🚗');
+  }
+  carGarage.selected = k;
+  localStorage.setItem(CARS_KEY, JSON.stringify(carGarage));
+  applyCarGarage(); applyUpgradesToCar();
+});
+
+// Race route selector
+document.getElementById('race-route-controls').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-route]');
+  if (!btn) return;
+  document.querySelectorAll('#race-route-controls [data-route]').forEach((b) => b.classList.toggle('active', b === btn));
+  if (modes && modes.setRaceRoute) modes.setRaceRoute(btn.dataset.route);
+  localStorage.setItem('ld3d_race_route', btn.dataset.route);
+});
+{ const saved = localStorage.getItem('ld3d_race_route');
+  if (saved) { const b = document.querySelector(`#race-route-controls [data-route="${saved}"]`); if (b) b.click(); } }
+
 document.getElementById('upgrade-controls').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-upgrade]');
   if (!btn) return;
@@ -860,6 +910,64 @@ function updateCriminalArrow(carPos) {
   criminalArrowEl.classList.remove('hidden');
 }
 
+// ---- Full map overlay ----
+const fullmapOverlay = document.getElementById('fullmap-overlay');
+const fullmapCanvas = document.getElementById('fullmap-canvas');
+function drawFullMap() {
+  if (mapMode !== 'osm' || !fullmapCanvas) return;
+  const ctx = fullmapCanvas.getContext('2d');
+  const W = fullmapCanvas.width, H = fullmapCanvas.height;
+  // World bounds from roads
+  let minX=1e9,maxX=-1e9,minZ=1e9,maxZ=-1e9;
+  world.minimapRoads.forEach(({pts})=>pts.forEach(pt=>{minX=Math.min(minX,pt.x);maxX=Math.max(maxX,pt.x);minZ=Math.min(minZ,pt.z);maxZ=Math.max(maxZ,pt.z);}));
+  const pad=120; minX-=pad;maxX+=pad;minZ-=pad;maxZ+=pad;
+  const sc=Math.min(W/(maxX-minX),H/(maxZ-minZ));
+  const ox=(W-(maxX-minX)*sc)/2, oz=(H-(maxZ-minZ)*sc)/2;
+  const X=(x)=>ox+(x-minX)*sc, Y=(z)=>oz+(z-minZ)*sc;
+  ctx.fillStyle='#166534'; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='#38bdf8'; ctx.lineWidth=7;
+  (world.minimapRivers||[]).forEach(pts=>{ctx.beginPath();pts.forEach((pt,i)=>i?ctx.lineTo(X(pt.x),Y(pt.z)):ctx.moveTo(X(pt.x),Y(pt.z)));ctx.stroke();});
+  world.minimapRoads.forEach(({pts,isTrunk})=>{ctx.strokeStyle=isTrunk?'#fbbf24':'rgba(226,232,240,.75)';ctx.lineWidth=isTrunk?3.4:1.4;ctx.beginPath();pts.forEach((pt,i)=>i?ctx.lineTo(X(pt.x),Y(pt.z)):ctx.moveTo(X(pt.x),Y(pt.z)));ctx.stroke();});
+  ctx.font='600 15px system-ui'; ctx.textAlign='center';
+  (world.landmarks||[]).filter(l=>l.label).forEach(l=>{ctx.fillStyle=l.color||'#fff';ctx.beginPath();ctx.arc(X(l.x),Y(l.z),4,0,7);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.92)';ctx.fillText(l.missionName||l.label,X(l.x),Y(l.z)-8);});
+  (world.fuelStations||[{x:472,z:-2142,name:'Mishu Filling'}]).forEach(f=>{ctx.font='22px system-ui';ctx.fillText('⛽',X(f.x),Y(f.z));ctx.font='600 14px system-ui';ctx.fillStyle='#fde68a';ctx.fillText(f.name||'Fuel',X(f.x),Y(f.z)+20);});
+  if (missions && missions.taxiEnabled) { const t=missions.getActiveTarget(); if(t){ctx.fillStyle='#22c55e';ctx.beginPath();ctx.arc(X(t.x),Y(t.z),9,0,7);ctx.fill();ctx.strokeStyle='#facc15';ctx.lineWidth=3;ctx.stroke();} }
+  if (modes && selectedMode==='police') { const cp=modes.criminalPos; ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(X(cp.x),Y(cp.z),9,0,7);ctx.fill(); }
+  if (modes && selectedMode==='race' && modes.checkpointPos) { const kp=modes.checkpointPos; ctx.fillStyle='#f97316';ctx.beginPath();ctx.arc(X(kp.x),Y(kp.z),9,0,7);ctx.fill(); }
+  const pp=car.mesh.position;
+  ctx.save();ctx.translate(X(pp.x),Y(pp.z));ctx.rotate(-car.state.heading+Math.PI);
+  ctx.fillStyle='#2563eb';ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,5);ctx.lineTo(-9,10);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.stroke();ctx.restore();
+}
+if (minimapCanvas) minimapCanvas.addEventListener('click', () => { drawFullMap(); fullmapOverlay.classList.remove('hidden'); });
+document.getElementById('fullmap-close').addEventListener('click', () => fullmapOverlay.classList.add('hidden'));
+fullmapOverlay.addEventListener('click', (e) => { if (e.target === fullmapOverlay) fullmapOverlay.classList.add('hidden'); });
+
+// Off-road factor: distance to nearest road segment (cached, sampled)
+let offroadCache = { at: -1, val: 0 };
+function computeOffroad(pos) {
+  if (mapMode !== 'osm' || !world.roadSegments) return 0;
+  if (elapsed - offroadCache.at < 0.25) return offroadCache.val;
+  let best = Infinity;
+  const segs = world.roadSegments;
+  for (let i = 0; i < segs.length; i++) {
+    const sg = segs[i];
+    const mx = (sg.x1 + sg.x2) / 2, mz = (sg.z1 + sg.z2) / 2;
+    if (Math.abs(mx - pos.x) > 60 || Math.abs(mz - pos.z) > 60) continue;
+    const dx = sg.x2 - sg.x1, dz = sg.z2 - sg.z1;
+    const len2 = dx*dx + dz*dz || 1;
+    let t = ((pos.x - sg.x1) * dx + (pos.z - sg.z1) * dz) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(pos.x - (sg.x1 + dx*t), pos.z - (sg.z1 + dz*t));
+    if (d < best) best = d;
+    if (best < 4) break;
+  }
+  const val = best === Infinity ? 1 : Math.max(0, Math.min(1, (best - 6) / 10));
+  offroadCache = { at: elapsed, val };
+  return val;
+}
+
 function drawMinimap(carPos, heading) {
   if (mapMode !== 'osm' || !isPlaying) return;
   const w = minimapCanvas.width;
@@ -995,6 +1103,8 @@ function drawMinimap(carPos, heading) {
 let lastTime = performance.now();
 let elapsed = 0;
 let lastMinimapAt = -1;
+let lastRefuelAt = -99;
+let lastFuelWarnAt = -99;
 let nearPlaceCache = { name: '', x: Infinity, z: Infinity, at: -1 };
 function setText(el, txt) {
   if (el && el.textContent !== txt) el.textContent = txt;
@@ -1031,25 +1141,33 @@ function animate(now) {
   const driveInput = modes && modes.inputLocked
     ? { up: false, down: false, left: false, right: false, space: false, nitro: false }
     : input;
+  if (car.setSurface) car.setSurface(computeOffroad(car.mesh.position));
   const carInfo = car.update(dt, driveInput, env.isDark, allObstacles, world.isBlockedByWater);
   if (carInfo.didCollide) audio.playCollision();
-  audio.update(carInfo.speedKmh, input.up, carInfo.isBraking, isPlaying, env.currentSeason);
+  audio.update(carInfo.speedKmh, input.up, carInfo.isBraking, isPlaying, env.currentSeason, carInfo.offroad || 0);
   world.updateWorld(dt, elapsed, carInfo.position);
+  if (world.updateGrass) world.updateGrass(carInfo.position.x, carInfo.position.z, graphicsQuality, elapsed);
   env.update(carInfo.position);
   weather.update(dt, carInfo.position, elapsed);
   updateCamera(dt, carInfo.position, carInfo.heading);
 
-  // Refuel at Mishu Filling Station (x: 472, z: -2142)
-  if (mapMode === 'osm' && isPlaying && car.state.fuel < 95) {
-    const distFuel = Math.hypot(carInfo.position.x - 472, carInfo.position.z - -2142);
-    if (distFuel < 24) {
-      if (missions && missions.spendTk(20)) {
-        car.state.fuel = 100;
-        audio.playCashChime();
+  // Refuel at marked fuel stations: cost scales with missing fuel, not punishing
+  if (mapMode === 'osm' && isPlaying && car.state.fuel < 92 && elapsed - lastRefuelAt > 4) {
+    const stations = world.fuelStations || [{ x: 472, z: -2142, name: 'Mishu Filling Station' }];
+    const near = stations.find((f) => Math.hypot(carInfo.position.x - f.x, carInfo.position.z - f.z) < 26);
+    if (near && carInfo.speedKmh < 25) {
+      lastRefuelAt = elapsed;
+      const cost = Math.max(5, Math.round((100 - car.state.fuel) * 0.35));
+      if (missions && missions.spendTk(cost)) {
+        car.state.fuel = 100; audio.playCashChime();
+        showToast(`⛽ ${near.name || 'Fuel'} — full tank ৳${cost}`);
       } else if (car.state.fuel < 15) {
-        car.state.fuel = 35; // Emergency free top-up if broke
-      }
+        car.state.fuel = 35; showToast('⛽ Emergency fuel 35% (free)');
+      } else showToast(`⛽ Fuel লাগলে ৳${cost} লাগবে`);
     }
+  }
+  if (isPlaying && carInfo.fuel <= 15 && elapsed - lastFuelWarnAt > 20) {
+    lastFuelWarnAt = elapsed; showToast('⚠ Fuel কম! ⛽ station-এ যাও (map-এ দেখো)');
   }
 
   if (modes && isPlaying && (selectedMode === 'race' || selectedMode === 'police')) {
@@ -1090,9 +1208,9 @@ function animate(now) {
     });
     if (mInfo.enabled) {
       const bonusStr = mInfo.bonusTimeLeft > 0 ? ` | ${mInfo.bonusTimeLeft}s` : '';
-      missionPhaseEl.textContent = mInfo.phase === 'pickup' ? 'PICKUP' : `DROP (+৳${mInfo.rewardTk}${bonusStr})`;
+      missionPhaseEl.textContent = mInfo.title ? `${mInfo.title} ${mInfo.phaseLabel || ''} (+৳${mInfo.rewardTk}${bonusStr})` : (mInfo.phase === 'pickup' ? 'PICKUP' : `DROP (+৳${mInfo.rewardTk}${bonusStr})`);
       missionPhaseEl.classList.toggle('drop', mInfo.phase === 'dropoff');
-      missionTargetEl.textContent = mInfo.targetLabel;
+      missionTargetEl.textContent = mInfo.label || mInfo.targetLabel;
       missionDistEl.textContent = `${mInfo.distanceM}m`;
     }
     setText(walletValueEl, `৳${mInfo.walletTk}`);

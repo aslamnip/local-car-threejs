@@ -5,6 +5,9 @@ export function createAudio() {
   let midOsc = null;
   let engineFilter = null;
   let engineGain = null;
+  let engineNoiseSource = null; // off-road roughness layer
+  let engineNoiseFilter = null;
+  let engineNoiseGain = null;
   let noiseBuffer = null;
   let rainGain = null;
   let rainSource = null;
@@ -73,6 +76,22 @@ export function createAudio() {
     subOsc.start();
     midOsc.start();
 
+    // Off-road roughness: looped noise through a low bandpass, gain driven
+    // by update()'s offroad parameter (silent on tarmac).
+    engineNoiseSource = ctx.createBufferSource();
+    engineNoiseSource.buffer = noiseBuffer;
+    engineNoiseSource.loop = true;
+    engineNoiseFilter = ctx.createBiquadFilter();
+    engineNoiseFilter.type = 'bandpass';
+    engineNoiseFilter.frequency.value = 420;
+    engineNoiseFilter.Q.value = 0.8;
+    engineNoiseGain = ctx.createGain();
+    engineNoiseGain.gain.value = 0;
+    engineNoiseSource.connect(engineNoiseFilter);
+    engineNoiseFilter.connect(engineNoiseGain);
+    engineNoiseGain.connect(masterCompressor);
+    engineNoiseSource.start();
+
     // Ambient rain loop
     rainSource = ctx.createBufferSource();
     rainSource.buffer = noiseBuffer;
@@ -92,28 +111,48 @@ export function createAudio() {
     rainSource.start();
   }
 
-  function update(speedKmh, isAccelerating, isBraking, isPlaying, season) {
+  // offroad (optional, 0..1): engine load + roughness noise off tarmac.
+  // Existing 5-argument calls keep working (offroad defaults to 0).
+  function update(speedKmh, isAccelerating, isBraking, isPlaying, season, offroad = 0) {
     if (!ctx || !engineGain) return;
 
     if (!isPlaying || isMuted) {
       engineGain.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+      if (engineNoiseGain) engineNoiseGain.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
       if (rainGain) rainGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
       return;
     }
 
     const now = ctx.currentTime;
+    const rough = Math.min(1, Math.max(0, Number(offroad) || 0));
     const gearSpeed = (speedKmh % 42) / 42;
     const gearIndex = Math.min(5, Math.floor(speedKmh / 42));
-    const rpmFactor = speedKmh < 3 ? 0.05 : 0.25 + gearSpeed * 0.6 + gearIndex * 0.05;
+    // Idle still revs a little on the throttle, even standing still.
+    const rpmFactor = speedKmh < 3
+      ? 0.07 + (isAccelerating ? 0.23 : 0)
+      : 0.25 + gearSpeed * 0.6 + gearIndex * 0.05;
 
-    const baseFreq = 38 + rpmFactor * 64 + (isAccelerating ? 8 : 0);
+    // Pitch climbs with rpm/throttle; off-road load strains it slightly.
+    const baseFreq = 40 + rpmFactor * 66 + (isAccelerating ? 9 : 0) + rough * 4;
     subOsc.frequency.setTargetAtTime(baseFreq, now, 0.08);
     midOsc.frequency.setTargetAtTime(baseFreq * 2.0, now, 0.08);
-    engineFilter.frequency.setTargetAtTime(180 + rpmFactor * 380 + (isAccelerating ? 90 : 0), now, 0.09);
+    engineFilter.frequency.setTargetAtTime(
+      190 + rpmFactor * 390 + (isAccelerating ? 90 : 0) + rough * 60, now, 0.09
+    );
 
-    const isEngineActive = isAccelerating || isBraking || speedKmh >= 2;
-    const targetVol = isEngineActive ? 0.36 + rpmFactor * 0.46 + (isAccelerating ? 0.14 : 0) : 0;
+    // Idle is audible whenever playing; volume swells with speed/throttle.
+    const activity = Math.min(1, speedKmh / 20 + (isAccelerating ? 0.6 : 0));
+    const idleVol = 0.15;
+    const activeVol = 0.36 + rpmFactor * 0.46 + (isAccelerating ? 0.14 : 0) + rough * 0.05;
+    const targetVol = Math.min(0.95, idleVol + (activeVol - idleVol) * activity);
     engineGain.gain.setTargetAtTime(targetVol, now, 0.09);
+
+    // Roughness noise: only off-road and rolling, brighter with speed.
+    if (engineNoiseGain && engineNoiseFilter) {
+      const rolling = Math.min(1, speedKmh / 45);
+      engineNoiseGain.gain.setTargetAtTime(rough * rolling * 0.16, now, 0.1);
+      engineNoiseFilter.frequency.setTargetAtTime(320 + speedKmh * 6 + rough * 180, now, 0.1);
+    }
 
     if (rainGain) {
       const targetRain = season === 'rainy' ? 0.35 : 0;
@@ -247,6 +286,7 @@ export function createAudio() {
     if (sirenGain && ctx) sirenGain.gain.setTargetAtTime(isMuted ? 0 : 0.12, ctx.currentTime, 0.05);
     if (isMuted && ctx && engineGain) {
       engineGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+      if (engineNoiseGain) engineNoiseGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
       if (rainGain) rainGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
     }
   }
@@ -254,6 +294,7 @@ export function createAudio() {
   function suspend() {
     if (!ctx) return;
     if (engineGain) engineGain.gain.setValueAtTime(0, ctx.currentTime);
+    if (engineNoiseGain) engineNoiseGain.gain.setValueAtTime(0, ctx.currentTime);
     if (rainGain) rainGain.gain.setValueAtTime(0, ctx.currentTime);
     if (ctx.state === 'running') {
       ctx.suspend().catch(() => {});

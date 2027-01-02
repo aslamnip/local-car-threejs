@@ -141,6 +141,118 @@ function createSportsCarBody(bodyMat, glassMat, trimMat) {
   return group;
 }
 
+// --- Garage body variants (procedural; shown instead of the GLB) ---
+// All variants share the caller's body/glass/trim/light materials, so
+// setPaintColor() and the headlight/taillight emissive logic apply as-is.
+// Forward is +Z, matching the sports body and the wheel layout.
+function variantBox(parent, mat, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  mesh.position.set(x, y, z);
+  mesh.rotation.set(rx, ry, rz);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+// Side profile (points are [z, y], front first) extruded across the width.
+function variantProfile(parent, mat, points, width) {
+  const shape = new THREE.Shape();
+  points.forEach(([z, y], i) => {
+    if (i === 0) shape.moveTo(z, y);
+    else shape.lineTo(z, y);
+  });
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: width,
+    bevelEnabled: true,
+    bevelThickness: 0.05,
+    bevelSize: 0.04,
+    bevelSegments: 2,
+  });
+  geo.translate(0, 0, -width / 2);
+  geo.rotateY(-Math.PI / 2); // shape X (length) -> +Z, extrusion -> X
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function variantLights(group, mats, frontZ, rearZ, halfWidth, y) {
+  const { headlightMat, taillightMat, trimMat } = mats;
+  [-halfWidth, halfWidth].forEach((x) => {
+    variantBox(group, headlightMat, 0.4, 0.13, 0.07, x, y, frontZ);
+    variantBox(group, taillightMat, 0.42, 0.12, 0.07, x, y + 0.04, rearZ);
+    variantBox(group, trimMat, 0.08, 0.07, 0.16, Math.sign(x) * (halfWidth + 0.32), y + 0.42, frontZ - 1.55); // mirrors
+  });
+  variantBox(group, trimMat, halfWidth * 1.15, 0.2, 0.06, 0, y - 0.16, frontZ); // grille
+  variantBox(group, trimMat, halfWidth * 2 + 0.55, 0.16, 0.14, 0, 0.34, frontZ - 0.02); // front bumper
+  variantBox(group, trimMat, halfWidth * 2 + 0.55, 0.16, 0.14, 0, 0.36, rearZ + 0.02); // rear bumper
+}
+
+function createSedanBody(mats) {
+  const { bodyMat, glassMat, trimMat } = mats;
+  const group = new THREE.Group();
+  variantProfile(group, bodyMat, [
+    [2.24, 0.3], [2.3, 0.6], [1.6, 0.76], [0.8, 0.82], [0.38, 1.26],
+    [-0.72, 1.32], [-1.28, 0.9], [-2.26, 0.88], [-2.3, 0.42], [-2.24, 0.3],
+  ], 1.8);
+  variantBox(group, glassMat, 1.94, 0.4, 1.6, 0, 1.08, -0.18); // greenhouse (wider than shell)
+  variantBox(group, bodyMat, 1.78, 0.07, 1.15, 0, 1.31, -0.18); // roof panel
+  [-0.97, 0.97].forEach((x) => {
+    variantBox(group, trimMat, 0.04, 0.07, 3.4, x, 0.52, 0); // side trim
+    variantBox(group, trimMat, 0.04, 0.05, 0.34, x, 0.84, 0.28); // door handles
+    variantBox(group, trimMat, 0.04, 0.05, 0.34, x, 0.84, -0.72);
+  });
+  variantLights(group, mats, 2.34, -2.34, 0.66, 0.64);
+  return group;
+}
+
+function createPickupBody(mats) {
+  const { bodyMat, glassMat, trimMat } = mats;
+  const group = new THREE.Group();
+  // Lower body up to the beltline, full length (hood + bed sides base).
+  variantProfile(group, bodyMat, [
+    [2.28, 0.3], [2.32, 0.74], [1.5, 0.9], [-2.3, 0.92], [-2.32, 0.42], [-2.26, 0.3],
+  ], 1.86);
+  // Cab (front half) with glass band and roof.
+  variantProfile(group, bodyMat, [
+    [1.38, 0.86], [0.98, 1.46], [-0.08, 1.46], [-0.24, 0.86],
+  ], 1.72);
+  variantBox(group, glassMat, 1.86, 0.42, 1.06, 0, 1.2, 0.46); // wider than cab shell
+  variantBox(group, bodyMat, 1.74, 0.07, 1.12, 0, 1.47, 0.44);
+  // Open cargo bed behind the cab.
+  variantBox(group, trimMat, 1.6, 0.05, 1.92, 0, 0.94, -1.3); // bed floor
+  [-0.89, 0.89].forEach((x) => {
+    variantBox(group, bodyMat, 0.12, 0.42, 1.98, x, 1.12, -1.3); // bed walls
+    variantBox(group, trimMat, 0.14, 0.06, 1.98, x, 1.35, -1.3); // bed rails
+    variantBox(group, trimMat, 0.04, 0.07, 3.2, x * 1.12, 0.52, 0.2); // side trim
+  });
+  variantBox(group, bodyMat, 1.86, 0.42, 0.1, 0, 1.12, -2.28); // tailgate
+  variantBox(group, bodyMat, 1.72, 0.42, 0.08, 0, 1.12, -0.32); // bed front wall
+  variantLights(group, mats, 2.36, -2.38, 0.68, 0.68);
+  return group;
+}
+
+function createMicroBody(mats) {
+  const { bodyMat, glassMat, trimMat } = mats;
+  const group = new THREE.Group();
+  // Tall, short microbus silhouette.
+  variantProfile(group, bodyMat, [
+    [1.74, 0.32], [1.8, 0.98], [1.5, 1.74], [-1.52, 1.8], [-1.78, 1.52], [-1.78, 0.4], [-1.72, 0.32],
+  ], 1.6);
+  variantBox(group, glassMat, 1.74, 0.56, 2.72, 0, 1.34, -0.08); // window band (wider than shell)
+  variantBox(group, bodyMat, 1.66, 0.08, 3.1, 0, 1.81, -0.08); // roof
+  [-0.87, 0.87].forEach((x) => {
+    variantBox(group, trimMat, 0.04, 0.08, 3.2, x, 0.62, 0); // side stripe
+    variantBox(group, trimMat, 0.04, 0.85, 0.05, x, 0.95, 0.62); // sliding-door seam
+    variantBox(group, trimMat, 0.04, 0.05, 0.3, x, 1.02, 0.34); // door handle
+  });
+  variantLights(group, mats, 1.84, -1.84, 0.56, 0.82);
+  return group;
+}
+
 export function createCar(scene, options = {}) {
   const isFlatWorld = Boolean(options.flatWorld);
   let customSpawn = options.spawnPoint || null;
@@ -189,6 +301,19 @@ export function createCar(scene, options = {}) {
 
   const bodyMesh = createSportsCarBody(bodyMat, glassMat, trimMat);
   chassis.add(bodyMesh);
+
+  // Garage variants: built once, hidden until setBodyStyle() picks one.
+  // They share bodyMat, so setPaintColor() recolours them too.
+  const variantMats = { bodyMat, glassMat, trimMat, headlightMat, taillightMat };
+  const variantGroups = {
+    sedan: createSedanBody(variantMats),
+    pickup: createPickupBody(variantMats),
+    micro: createMicroBody(variantMats),
+  };
+  Object.values(variantGroups).forEach((g) => {
+    g.visible = false;
+    chassis.add(g);
+  });
 
   // Cockpit Dashboard, Digital Cluster, A-Pillars & Steering Wheel (Inside View)
   const proceduralLights = [];
@@ -285,6 +410,7 @@ export function createCar(scene, options = {}) {
 
   const wheelMeshes = [];
   const frontSteerPivots = [];
+  const wheelPivots = []; // { pivot, front, side } for per-body-style layout
 
   const wheelPositions = [
     { x: -1.0, z: 1.42, front: true },
@@ -322,6 +448,7 @@ export function createCar(scene, options = {}) {
     pivot.add(wheelGroup);
     carRoot.add(pivot);
     wheelMeshes.push(wheelGroup);
+    wheelPivots.push({ pivot, front, side: Math.sign(x) });
     if (front) frontSteerPivots.push(pivot);
   });
 
@@ -379,6 +506,42 @@ export function createCar(scene, options = {}) {
   // from the first frame; the GLB swaps in whenever it arrives.
   let modelReady = false;
   bodyMesh.visible = true;
+
+  // Garage body style: 'default' = GLB (procedural sports body until it
+  // loads); any other style shows its procedural variant and hides the GLB,
+  // even if the GLB finishes loading after the style was picked.
+  let bodyStyle = 'default';
+  let glbModel = null;
+
+  function applyBodyStyleVisibility() {
+    const isDefault = bodyStyle === 'default';
+    Object.entries(variantGroups).forEach(([style, group]) => {
+      group.visible = style === bodyStyle;
+    });
+    if (glbModel) glbModel.visible = isDefault && modelReady;
+    bodyMesh.visible = isDefault && !modelReady;
+    // Cockpit bits show for the procedural fallback and the variants
+    // (inside view), but not over the GLB's own interior.
+    const cockpitVisible = !(isDefault && modelReady);
+    dashboard.visible = cockpitVisible;
+    clusterScreen.visible = cockpitVisible;
+    steeringWheel.visible = cockpitVisible;
+    // Sports-body light bars/a-pillars only suit the fallback body;
+    // variants carry their own lights, the GLB has its own.
+    proceduralLights.forEach((m) => { m.visible = isDefault && !modelReady; });
+    // Procedural wheels serve the fallback + variants; the GLB has its own.
+    // The microbus gets a shorter, narrower, smaller-wheeled stance.
+    const micro = bodyStyle === 'micro';
+    wheelPivots.forEach(({ pivot, front, side }) => {
+      pivot.visible = cockpitVisible;
+      pivot.position.set(
+        side * (micro ? 0.8 : 1.0),
+        micro ? 0.32 : 0.38,
+        (front ? 1 : -1) * (micro ? 1.12 : 1.42)
+      );
+      pivot.scale.setScalar(micro ? 0.84 : 1);
+    });
+  }
 
   gltfLoader.load(
     './src/bmw_i8.glb',
@@ -438,23 +601,12 @@ export function createCar(scene, options = {}) {
         m.needsUpdate = true;
       });
 
-      // Hide procedural fallback body, light bars & wheels (keep SpotLights active!)
-      bodyMesh.visible = false;
-      dashboard.visible = false;
-      clusterScreen.visible = false;
-      steeringWheel.visible = false;
-      proceduralLights.forEach((m) => {
-        m.visible = false;
-      });
-      frontSteerPivots.forEach((p) => {
-        p.visible = false;
-      });
-      wheelMeshes.forEach((w) => {
-        if (w.parent) w.parent.visible = false;
-      });
-
+      // Swap in the GLB unless a garage variant is selected (then it stays
+      // hidden until the style returns to 'default'). SpotLights stay active.
+      glbModel = model;
       chassis.add(model);
       modelReady = true;
+      applyBodyStyleVisibility();
     },
     undefined,
     (err) => {
@@ -476,9 +628,26 @@ export function createCar(scene, options = {}) {
     hasEcoTank: false,
     is2xSpeed: false,
     speedFactor: 1, // 0.5 limiter / 1 normal / 2 fast (player top-speed cap only)
+    bodyStyle: 'default', // 'default' | 'sedan' | 'pickup' | 'micro'
+    offroad: 0, // effective 0..1 surface roughness (smoothed; see setSurface)
+    offroadTarget: 0, // last value handed to setSurface(), 0..1
+    drift: 0, // drift amount 0..1 (magnitude)
+    driftSlip: 0, // signed drift -1..1 (+ = slipping into a left steer)
+    steerLimit: 0.58, // current speed-sensitive steering lock, radians
   };
+  let driftSlip = 0; // signed, smoothed; mirrored into state each update
+  let bumpPhase = 0; // off-road chassis shake phase
+
+  function clearDrift() {
+    driftSlip = 0;
+    state.drift = 0;
+    state.driftSlip = 0;
+    chassis.rotation.y = 0;
+    chassis.position.y = 0;
+  }
 
   function resetPosition() {
+    clearDrift();
     if (customSpawn) {
       state.x = customSpawn.x;
       state.z = customSpawn.z;
@@ -506,25 +675,73 @@ export function createCar(scene, options = {}) {
 
   function setPaintColor(hex) {
     selectedPaintHex = hex;
-    bodyMat.color.set(hex);
+    bodyMat.color.set(hex); // procedural fallback + all garage variants
     bmwPaintMaterials.forEach((m) => {
       m.color.set(hex);
       m.needsUpdate = true;
     });
   }
 
+  // Surface roughness under the car: 0 = paved road, 1 = fully off-road.
+  // Call it whenever the surface changes (or every frame); update() eases
+  // state.offroad toward it so grip/top-speed/bumps never snap. On the
+  // coastal map the built-in road-distance estimate is merged in as a
+  // floor, so off-road feel works there even if this is never called.
+  function setSurface(offroad01) {
+    const value = Number(offroad01);
+    state.offroadTarget = Number.isFinite(value)
+      ? THREE.MathUtils.clamp(value, 0, 1)
+      : 0;
+    return state.offroadTarget;
+  }
+
+  // Garage body style. 'default' = GLB sports car; 'sedan' | 'pickup' |
+  // 'micro' show the matching procedural variant and hide the GLB.
+  // Unknown values fall back to 'default'. Returns the applied style;
+  // persisting the choice is the caller's job.
+  function setBodyStyle(style) {
+    bodyStyle = Object.prototype.hasOwnProperty.call(variantGroups, style)
+      ? style
+      : 'default';
+    state.bodyStyle = bodyStyle;
+    applyBodyStyleVisibility();
+    return bodyStyle;
+  }
+
   function update(dt, input, isDark, obstacles = [], isBlockedByWater = null) {
     // Speed limiter: 0.5X caps player top speed at ~70 KM/H for narrow roads,
     // 1X = 140 KM/H, 2X = 250 KM/H. Only the player's cap changes; mission
     // timers and traffic keep normal time (not slow motion).
+    // Effective surface: the caller's setSurface() value, merged with the
+    // coastal map's built-in road-distance estimate (the old ">9.5m from
+    // the road" slowdown, now graded 7.5m -> 13m instead of a cliff).
+    // Eased so leaving/joining the road never snaps the physics.
+    let coastalOffroad = 0;
+    let roadDist = 0;
+    if (!isFlatWorld) {
+      roadDist = getRoadInfo(state.x, state.z).dist;
+      const t = THREE.MathUtils.clamp((roadDist - 7.5) / 5.5, 0, 1);
+      coastalOffroad = t * t * (3 - 2 * t);
+    }
+    const offroadGoal = Math.max(state.offroadTarget, coastalOffroad);
+    const surfaceRate = offroadGoal > state.offroad ? 2.4 : 3.2;
+    state.offroad += (offroadGoal - state.offroad) * (1 - Math.exp(-dt * surfaceRate));
+    if (Math.abs(offroadGoal - state.offroad) < 0.001) state.offroad = offroadGoal;
+    const offroad = state.offroad;
+
     const factor = state.speedFactor || 1;
     const baseMax = factor >= 2 ? (state.hasEngineTune ? 77.8 : 69.45) : 38.89 * factor;
     const nitroActive = state.hasNitro && input.nitro && state.fuel > 2;
-    const maxSpeed = state.fuel <= 0 ? 5.5 : nitroActive ? baseMax * 1.15 : baseMax;
-    const maxReverse = -18;
-    const accel = nitroActive ? 46 : factor >= 2 ? 38 : factor <= 0.5 ? 20 : 28;
+    // Off-road: top speed and acceleration fall to ~55% at offroad = 1.
+    const surfaceTopFactor = 1 - 0.45 * offroad;
+    const maxSpeed = state.fuel <= 0
+      ? 5.5 * (1 - 0.3 * offroad)
+      : (nitroActive ? baseMax * 1.15 : baseMax) * surfaceTopFactor;
+    const maxReverse = -18 * (1 - 0.35 * offroad);
+    const accel = (nitroActive ? 46 : factor >= 2 ? 38 : factor <= 0.5 ? 20 : 28)
+      * (1 - 0.45 * offroad);
     const brakeForce = 42;
-    const drag = 5.2;
+    const drag = 5.2 + 9 * offroad; // coasting drag, much heavier off-road
 
     // Drain fuel gradually while driving
     if (Math.abs(state.speed) > 1.5 && state.fuel > 0) {
@@ -534,12 +751,12 @@ export function createCar(scene, options = {}) {
 
     let isBraking = false;
     if (input.up) {
-      state.speed += accel * dt;
+      if (state.speed < maxSpeed) state.speed += accel * dt;
     } else if (input.down) {
       if (state.speed > 1.5) {
         state.speed -= brakeForce * dt;
         isBraking = true;
-      } else {
+      } else if (state.speed > maxReverse) {
         state.speed -= accel * 0.65 * dt;
       }
     } else {
@@ -554,15 +771,68 @@ export function createCar(scene, options = {}) {
       state.speed -= sign * Math.min(Math.abs(state.speed), brakeForce * 1.15 * dt);
     }
 
-    state.speed = THREE.MathUtils.clamp(state.speed, maxReverse, maxSpeed);
+    // Rolling resistance off-road, plus the coastal map's original
+    // far-from-road slowdown (kept, now merged into the surface model).
+    let resistance = 3.4 * offroad;
+    if (!isFlatWorld && roadDist > 9.5 && Math.abs(state.speed) > 20) {
+      resistance += Math.abs(state.speed) * 0.32;
+    }
+    if (resistance > 0 && state.speed !== 0) {
+      const sign = Math.sign(state.speed);
+      state.speed -= sign * Math.min(Math.abs(state.speed), resistance * dt);
+    }
 
+    // Soft cap: entering grass (or dropping the limiter) bleeds speed down
+    // to the new top speed instead of clamping in one frame.
+    const capDecel = (10 + 16 * offroad) * dt;
+    if (state.speed > maxSpeed) state.speed = Math.max(maxSpeed, state.speed - capDecel);
+    if (state.speed < maxReverse) state.speed = Math.min(maxReverse, state.speed + capDecel);
+
+    // Speed-sensitive steering: light and wide at parking speed, heavy and
+    // narrow at highway speed. Both the lock and the response rate shrink
+    // smoothly with speed (frame-rate independent exponential smoothing).
     const targetSteer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
-    const maxSteer = 0.52;
-    state.steerAngle = THREE.MathUtils.lerp(state.steerAngle, targetSteer * maxSteer, Math.min(1, dt * 8));
+    const absSpeed = Math.abs(state.speed);
+    const speedRatio = THREE.MathUtils.clamp(absSpeed / 38.89, 0, 1.8); // 1 = 140 km/h
+    const maxSteer = 0.58 / (1 + 2.6 * Math.pow(speedRatio, 1.15));
+    state.steerLimit = maxSteer;
+    const steerRate = THREE.MathUtils.lerp(10, 4.5, Math.min(1, speedRatio));
+    state.steerAngle += (targetSteer * maxSteer - state.steerAngle)
+      * (1 - Math.exp(-dt * steerRate));
+    if (targetSteer === 0 && Math.abs(state.steerAngle) < 0.001) state.steerAngle = 0;
 
-    const speedFactor = Math.min(1, Math.abs(state.speed) / 8);
+    const speedFactor = Math.min(1, absSpeed / 8);
     const turnDir = state.speed >= 0 ? 1 : -1;
-    state.heading += state.steerAngle * speedFactor * turnDir * 2.1 * state.gripFactor * dt;
+
+    // Light drift: a hard steer at speed (or the handbrake) breaks the rear
+    // loose a little. driftSlip is signed; it builds slower than it recovers,
+    // and releasing/counter-steering or slowing down always brings it back.
+    const steerDemand = Math.abs(targetSteer)
+      * THREE.MathUtils.clamp((absSpeed - 11) / 18, 0, 1);
+    const handbrakeDemand = input.space
+      ? 0.8 * THREE.MathUtils.clamp((absSpeed - 8) / 16, 0, 1)
+      : 0;
+    const driftDemand = Math.min(1, Math.max(steerDemand, handbrakeDemand)
+      * (1 + 0.15 * offroad));
+    const driftGoal = Math.sign(targetSteer || state.steerAngle) * driftDemand;
+    const driftRate = Math.abs(driftGoal) > Math.abs(driftSlip) ? 3.2 : 5.5;
+    driftSlip += (driftGoal - driftSlip) * (1 - Math.exp(-dt * driftRate));
+    if (Math.abs(driftSlip) < 0.002) driftSlip = 0;
+    state.driftSlip = driftSlip;
+    state.drift = Math.abs(driftSlip);
+    // Drifting scrubs a little speed, which helps it recover on its own.
+    if (driftSlip !== 0 && state.speed !== 0) {
+      const sign = Math.sign(state.speed);
+      state.speed -= sign * Math.min(absSpeed, absSpeed * 0.16 * state.drift * dt);
+    }
+
+    // Heading response: the smaller high-speed lock is partly compensated by
+    // a higher turn gain, and an active drift rotates the car further into
+    // the turn. Off-road grip is a little lower.
+    const turnGain = 2.1 * (1 + 0.4 * Math.min(1.2, speedRatio));
+    const grip = state.gripFactor * (1 - 0.18 * offroad);
+    state.heading += (state.steerAngle * turnGain + driftSlip * 0.22)
+      * speedFactor * turnDir * grip * dt;
 
     // Proposed movement
     const prevX = state.x;
@@ -629,10 +899,22 @@ export function createCar(scene, options = {}) {
     carRoot.rotation.x = THREE.MathUtils.lerp(carRoot.rotation.x, pitch, Math.min(1, dt * 10));
     carRoot.rotation.z = THREE.MathUtils.lerp(carRoot.rotation.z, roll, Math.min(1, dt * 10));
 
-    const targetPitch = (input.up ? -0.025 : 0) + (isBraking ? 0.035 : 0);
-    const targetRoll = -state.steerAngle * speedFactor * 0.08;
+    // Chassis attitude: accel/brake pitch, cornering roll, drift yaw slip
+    // (nose points into the turn while travel lags), and off-road bumps.
+    // Bump amplitude scales with roughness and speed; frequency with speed,
+    // so it settles to nothing when parked or back on tarmac.
+    bumpPhase += dt * (7 + absSpeed * 0.85);
+    const bumpAmp = offroad * Math.min(1, absSpeed / 9);
+    const bumpY = (Math.sin(bumpPhase * 2.1) * 0.04 + Math.sin(bumpPhase * 3.7) * 0.018) * bumpAmp;
+    const bumpPitch = Math.sin(bumpPhase * 2.6 + 1.3) * 0.022 * bumpAmp;
+    const bumpRoll = Math.sin(bumpPhase * 3.1 + 0.6) * 0.03 * bumpAmp;
+
+    const targetPitch = (input.up ? -0.025 : 0) + (isBraking ? 0.035 : 0) + bumpPitch;
+    const targetRoll = -state.steerAngle * speedFactor * 0.08 + bumpRoll;
     chassis.rotation.x = THREE.MathUtils.lerp(chassis.rotation.x, targetPitch, Math.min(1, dt * 8));
     chassis.rotation.z = THREE.MathUtils.lerp(chassis.rotation.z, targetRoll, Math.min(1, dt * 8));
+    chassis.rotation.y = driftSlip * 0.22 * speedFactor;
+    chassis.position.y += (bumpY - chassis.position.y) * Math.min(1, dt * 14);
 
     const spinDelta = (state.speed * dt) / 0.38;
     wheelMeshes.forEach((w) => {
@@ -677,13 +959,6 @@ export function createCar(scene, options = {}) {
       sprayGeo.attributes.position.needsUpdate = true;
     }
 
-    if (!isFlatWorld) {
-      const { dist } = getRoadInfo(state.x, state.z);
-      if (dist > 9.5 && Math.abs(state.speed) > 20) {
-        state.speed *= 1 - 0.32 * dt;
-      }
-    }
-
     return {
       speedKmh: Math.round(Math.abs(state.speed) * 3.6),
       isReversing: state.speed < -0.5,
@@ -692,10 +967,16 @@ export function createCar(scene, options = {}) {
       fuel: Math.round(state.fuel),
       position: carRoot.position,
       heading: state.heading,
+      offroad: state.offroad, // effective 0..1 (setSurface + coastal merge)
+      drift: state.drift, // 0..1 magnitude
+      driftSlip: state.driftSlip, // signed -1..1
+      steerAngle: state.steerAngle,
+      bodyStyle,
     };
   }
 
   function teleport(x, z, heading) {
+    clearDrift();
     state.x = x;
     state.z = z;
     state.heading = heading;
@@ -713,6 +994,9 @@ export function createCar(scene, options = {}) {
     teleport,
     setPaintColor,
     getPaintColor: () => selectedPaintHex,
+    setSurface,
+    setBodyStyle,
+    getBodyStyle: () => bodyStyle,
     // Car is created before the world (so the GLB loads in parallel);
     // the world hands over its spawn point once built.
     setSpawnPoint: (spawn) => { customSpawn = spawn; resetPosition(); },
