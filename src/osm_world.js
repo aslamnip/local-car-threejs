@@ -2014,13 +2014,17 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'স্পর্শ ট্রেডিং কর্পোরেশন', x: 228, z: -3915, color: '#f97316' },
     { type: 'madrasa', label: 'আইডিয়াল একাডেমিক কেয়ার', x: 280, z: -3955, color: '#8b5cf6' },
     { type: 'shop', label: 'বরিশাল ইব্রাহিম অ্যাম্বুলেন্স', x: 245, z: -3745, color: '#3b82f6' },
-    // Zone 1: dense Sadar Road bazaar frontage both sides (satellite)
-    { type: 'shop', label: 'দোকান', missionName: 'সদর রোড বাজার - দোকান', x: 226, z: -3320, color: '#f97316' },
-    { type: 'shop', label: 'দোকান', missionName: 'সদর রোড বাজার - দোকান', x: 278, z: -3380, color: '#22c55e' },
-    { type: 'shop', label: 'দোকান', missionName: 'সদর রোড বাজার - দোকান', x: 222, z: -3520, color: '#3b82f6' },
-    { type: 'shop', label: 'দোকান', missionName: 'সদর রোড বাজার - দোকান', x: 270, z: -3620, color: '#ec4899' },
-    { type: 'shop', label: 'দোকান', missionName: 'চৌমাথা বাজার - দোকান', x: 300, z: -3025, color: '#f59e0b' },
-    { type: 'shop', label: 'দোকান', missionName: 'বাসস্ট্যান্ড বাজার - দোকান', x: -370, z: -3925, color: '#f97316' },
+    // Zone 1 correction (satellite): Sadar Rd continuous frontage is instanced
+    // below; named anchors only here. Bus stand = packed counters/mosque/gas
+    // along highway, NOT an open yard. Chaumatha = smaller, broken frontage.
+    { type: 'shop', label: 'সদর রোড বাজার', missionName: 'সদর রোড বাজার', x: -60, z: -3985, color: '#f97316' },
+    { type: 'shop', label: 'খান মার্কেট, সদর রোড', missionName: 'খান মার্কেট, সদর রোড', x: 90, z: -3952, color: '#22c55e' },
+    { type: 'shop', label: 'চৌমাথা বাজার - দোকান', missionName: 'চৌমাথা বাজার - দোকান', x: 300, z: -3025, color: '#f59e0b' },
+    { type: 'shop', label: 'চৌমাথা দোকান', x: 352, z: -3052, color: '#3b82f6' },
+    { type: 'shop', label: 'চৌমাথা দোকান', x: 415, z: -3018, color: '#ec4899' },
+    { type: 'shop', label: 'বাস কাউন্টার', x: -392, z: -3862, color: '#ef4444' },
+    { type: 'shop', label: 'বাস কাউন্টার', x: -398, z: -3968, color: '#f59e0b' },
+    { type: 'fuel', label: 'বাকেরগঞ্জ গ্যাস স্টেশন', x: -410, z: -4105, color: '#0ea5e9' },
     // Expanded-area landmarks from OSM named nodes (west/east/south corridors)
     { type: 'shop', label: 'রহমগঞ্জ বাজার', x: -1780, z: -3339, color: '#f97316' },
     { type: 'shop', label: 'কালিগঞ্জ বাজার', x: -2103, z: -2094, color: '#f97316' },
@@ -2313,10 +2317,53 @@ export async function createOsmWorld(scene) {
       });
     });
   }
+  // Sadar Road continuous shop frontage (satellite correction): tightly
+  // packed 1-3 storey roofs BOTH sides, densest core, ~600m east from the
+  // highway/bus-stand junction. North side solid; south side broken by
+  // canal/institutions (gap every 5th plot). Instanced via auto-houses.
+  const sadarLine = [
+    { x: -330, z: -3886 }, { x: -150, z: -3932 }, { x: 40, z: -3982 },
+    { x: 205, z: -4018 }, { x: 262, z: -3882 },
+  ];
+  for (let i = 0; i < sadarLine.length - 1; i++) {
+    const a = sadarLine[i]; const b = sadarLine[i + 1];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const dx = (b.x - a.x) / len; const dz = (b.z - a.z) / len;
+    const px = -dz; const pz = dx; // px,pz points roughly south on E-W run
+    let plot = 0;
+    for (let d = 7; d < len - 4; d += 13, plot++) {
+      [1, -1].forEach((side) => {
+        if (side > 0 && plot % 5 === 3) return; // south gaps: canal/institution
+        const off = 13.5;
+        allAutoHouses.push({
+          x: a.x + dx * d + px * side * off,
+          z: a.z + dz * d + pz * side * off,
+          w: 11.5, d: 8, town: true, frontage: true,
+          rot: Math.atan2(dx, dz) + Math.PI / 2,
+        });
+      });
+    }
+  }
+  // Canal behind south Sadar frontage (satellite): narrow water strip
+  // parallel to the road, south of the shop row.
+  {
+    const canalPts = sadarLine.slice(0, 4).map((pt) => ({ x: pt.x + 7, z: pt.z + 30 }));
+    for (let i = 0; i < canalPts.length - 1; i++) {
+      const a = canalPts[i]; const b = canalPts[i + 1];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const canal = new THREE.Mesh(new THREE.PlaneGeometry(len, 7), pondWaterMat);
+      canal.rotation.x = -Math.PI / 2;
+      canal.rotation.z = -Math.atan2(b.z - a.z, b.x - a.x);
+      canal.position.set((a.x + b.x) / 2, 0.06, (a.z + b.z) / 2);
+      canal.receiveShadow = true;
+      worldGroup.add(canal); chunkGroups.push(canal);
+    }
+  }
   // Town open ground satellite shows clear: Eidgah, bus terminal yard,
   // Choumatha pond wedge, school/college fields, upazila compound.
+  // Bus stand is packed frontage (satellite), no open-yard exclusion.
   const townOpen = [
-    { x: 526, z: -4047, r: 52 }, { x: -420, z: -3993, r: 46 },
+    { x: 526, z: -4047, r: 52 },
     { x: 186, z: -3165, r: 48 }, { x: -320, z: -4080, r: 48 },
     { x: 615, z: -4028, r: 42 }, { x: 1062, z: -3557, r: 55 },
     { x: 326, z: -3818, r: 38 },
@@ -2325,10 +2372,10 @@ export async function createOsmWorld(scene) {
   const filteredOsmBuildings = allAutoHouses.filter((b) => {
     if (inZone1(b.x, b.z) && townOpen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < o.r)) return false;
     if (b.town) {
-      if (townSeen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < 14)) return false;
+      if (townSeen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < (b.frontage ? 9 : 14))) return false;
       townSeen.push(b);
     }
-    const nearLandmark = landmarks.some((lm) =>
+    const nearLandmark = !b.frontage && landmarks.some((lm) =>
       Math.hypot(b.x - lm.x, b.z - lm.z) < (lm.type === 'gate' ? 42 : 22)
     );
     const nearHouse = houses.some((h) => Math.hypot(b.x - h.x, b.z - h.z) < 16);
@@ -2362,7 +2409,7 @@ export async function createOsmWorld(scene) {
     const twoStorey = [];
     filteredOsmBuildings.forEach((b, idx) => {
       const hash = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453) % 1;
-      (hash < (b.town ? 0.45 : 0.68) ? oneStorey : twoStorey).push({ ...b, idx });
+      (hash < (b.frontage ? 0.3 : b.town ? 0.45 : 0.68) ? oneStorey : twoStorey).push({ ...b, idx });
       obstacles.push({ x: b.x, z: b.z, radius: Math.max(b.w, b.d) * 0.52 });
     });
     window.__houseMix = { one: oneStorey.length, two: twoStorey.length };
@@ -2376,7 +2423,7 @@ export async function createOsmWorld(scene) {
       wallInst.castShadow = true;
       wallInst.receiveShadow = true;
       list.forEach((b, i) => {
-        const rot = (b.idx * 0.7) % Math.PI;
+        const rot = b.rot !== undefined ? b.rot : (b.idx * 0.7) % Math.PI;
         bDummy.position.set(b.x, 0, b.z);
         bDummy.rotation.set(0, rot, 0);
         bDummy.scale.set(b.w, hScale, b.d);
