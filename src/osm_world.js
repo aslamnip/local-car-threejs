@@ -1860,6 +1860,14 @@ export async function createOsmWorld(scene) {
     { x: 620, z: -3650, w: 30, d: 22, paved: false },
     { x: -250, z: -3750, w: 26, d: 20, paved: false },
     { x: 80, z: -3300, w: 24, d: 18, paved: true },
+    // Zone 2 (Bharpasha-Ruhitarpar-Bottala) satellite: pond frontage breaks
+    // along rural N8, no continuous shops; large pond west, ponds both
+    // sides toward Bhanga Pol, isolated pond by Mishu Filling (east).
+    { x: 385, z: -1950, w: 40, d: 30, paved: false },
+    { x: 525, z: -2320, w: 30, d: 22, paved: false },
+    { x: 705, z: -1680, w: 34, d: 24, paved: false },
+    { x: 515, z: -1040, w: 32, d: 24, paved: false },
+    { x: 715, z: -950, w: 36, d: 26, paved: false },
   ];
   ponds.forEach((p) => { const g = buildPond(p, pondWaterMat); worldGroup.add(g); chunkGroups.push(g); });
 
@@ -2369,8 +2377,22 @@ export async function createOsmWorld(scene) {
     { x: 326, z: -3818, r: 38 },
   ];
   const townSeen = [];
+  // Zone 2 ONLY (satellite): rural N8 Bharpasha bridge->Ruhitarpar->
+  // Bottala->Bhanga Pol has NO continuous frontage. Buildings scattered,
+  // set back in groves, long field/pond gaps, tree-lined; clusters only at
+  // town edge (north) and Bottala junction. Thin auto houses hard; user
+  // placed Bottala shops/banyans/Kazi hut + filling/school are landmarks,
+  // untouched by this filter.
+  const inZone2 = (x, z) => x > 280 && x < 880 && z > -2820 && z < -620;
   const filteredOsmBuildings = allAutoHouses.filter((b) => {
     if (inZone1(b.x, b.z) && townOpen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < o.r)) return false;
+    if (!b.town && inZone2(b.x, b.z)) {
+      const h = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453) % 1;
+      const nearBottala = Math.hypot(b.x - 592, b.z + 1422) < 190;
+      const townEdge = b.z < -2550;
+      const keep = nearBottala ? 0.55 : townEdge ? 0.45 : 0.2;
+      if (h > keep) return false;
+    }
     if (b.town) {
       if (townSeen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < (b.frontage ? 9 : 14))) return false;
       townSeen.push(b);
