@@ -1792,6 +1792,11 @@ export async function createOsmWorld(scene) {
         z: Math.round((-515 + Math.sin(a) * 36) * 10) / 10,
       };
     }),
+    // Zone 1 town lanes connecting existing residential roads (satellite lanes)
+    [{ x: 315, z: -3852 }, { x: 340, z: -3905 }, { x: 366, z: -3959 }],
+    [{ x: 403, z: -3556 }, { x: 403, z: -3467 }],
+    [{ x: 107, z: -3547 }, { x: 60, z: -3585 }, { x: 14, z: -3620 }],
+    [{ x: -644, z: -3721 }, { x: -560, z: -3740 }, { x: -477, z: -3782 }],
     // Adorsho Gram road branching EAST from main C&B highway just north of Payra Bridge
     [
       { x: 464, z: 3620 },
@@ -1851,6 +1856,10 @@ export async function createOsmWorld(scene) {
     { x: 386, z: -2132, w: 11, d: 8, paved: true },  // Pond inside Ruhitarpar Primary School (NW corner)
     { x: 368, z: -2565, w: 18, d: 28, paved: true }, // Blue pond in front of Helipad Mini Stadium
     { x: 186, z: -3165, w: 46, d: 52, triangle: true }, // 3-corner large blue pond in Bakerganj Choumatha wedge
+    // Zone 1 (Bakerganj town) satellite-guided ponds among dense housing
+    { x: 620, z: -3650, w: 30, d: 22, paved: false },
+    { x: -250, z: -3750, w: 26, d: 20, paved: false },
+    { x: 80, z: -3300, w: 24, d: 18, paved: true },
   ];
   ponds.forEach((p) => { const g = buildPond(p, pondWaterMat); worldGroup.add(g); chunkGroups.push(g); });
 
@@ -1860,6 +1869,8 @@ export async function createOsmWorld(scene) {
   // Ruhitarpar Primary School Field & Helipad Mini Stadium
   { const g = buildPlayground(408, -2120, 20, 14, 'স্কুল মাঠ'); worldGroup.add(g); chunkGroups.push(g); }
   { const g = buildPlayground(425, -2565, 58, 44, 'হ্যালিপ্যাড মিনি স্টেডিয়াম', { helipad: true }); worldGroup.add(g); chunkGroups.push(g); }
+  // Zone 1 open ground kept open (satellite): central Eidgah field
+  { const g = buildPlayground(526, -4047, 64, 44, 'বাকেরগঞ্জ কেন্দ্রীয় ঈদগাহ'); worldGroup.add(g); chunkGroups.push(g); }
 
   // Major Landmarks
   const landmarks = [
@@ -2003,6 +2014,13 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'স্পর্শ ট্রেডিং কর্পোরেশন', x: 228, z: -3915, color: '#f97316' },
     { type: 'madrasa', label: 'আইডিয়াল একাডেমিক কেয়ার', x: 280, z: -3955, color: '#8b5cf6' },
     { type: 'shop', label: 'বরিশাল ইব্রাহিম অ্যাম্বুলেন্স', x: 245, z: -3745, color: '#3b82f6' },
+    // Zone 1: dense Sadar Road bazaar frontage both sides (satellite)
+    { type: 'shop', label: 'দোকান', missionName: 'সদর রোড বাজার - দোকান', x: 226, z: -3320, color: '#f97316' },
+    { type: 'shop', label: 'দোকান', missionName: 'সদর রোড বাজার - দোকান', x: 278, z: -3380, color: '#22c55e' },
+    { type: 'shop', label: 'দোকান', missionName: 'সদর রোড বাজার - দোকান', x: 222, z: -3520, color: '#3b82f6' },
+    { type: 'shop', label: 'দোকান', missionName: 'সদর রোড বাজার - দোকান', x: 270, z: -3620, color: '#ec4899' },
+    { type: 'shop', label: 'দোকান', missionName: 'চৌমাথা বাজার - দোকান', x: 300, z: -3025, color: '#f59e0b' },
+    { type: 'shop', label: 'দোকান', missionName: 'বাসস্ট্যান্ড বাজার - দোকান', x: -370, z: -3925, color: '#f97316' },
     // Expanded-area landmarks from OSM named nodes (west/east/south corridors)
     { type: 'shop', label: 'রহমগঞ্জ বাজার', x: -1780, z: -3339, color: '#f97316' },
     { type: 'shop', label: 'কালিগঞ্জ বাজার', x: -2103, z: -2094, color: '#f97316' },
@@ -2272,7 +2290,44 @@ export async function createOsmWorld(scene) {
     allAutoHouses.push({ x: bx, z: bz, w: 7 + (i % 4), d: 6 + (i % 3) });
   }
 
+  // Zone 1 ONLY: denser town housing both sides of town roads (satellite:
+  // continuous frontage Choumatha/Sadar Rd/bus stand, lanes behind).
+  // Other zones keep the sparse village spacing above.
+  const inZone1 = (x, z) => x > -780 && x < 1080 && z > -4320 && z < -2820;
+  for (let i = 0; i < roadSegments.length; i++) {
+    const s = roadSegments[i];
+    const mx = (s.x1 + s.x2) / 2; const mz = (s.z1 + s.z2) / 2;
+    if (!inZone1(mx, mz)) continue;
+    const segLen = Math.hypot(s.x2 - s.x1, s.z2 - s.z1);
+    if (segLen < 14) continue;
+    const dx = (s.x2 - s.x1) / segLen; const dz = (s.z2 - s.z1) / segLen;
+    const px = -dz; const pz = dx;
+    [0.3, 0.75].forEach((t, k) => {
+      [1, -1].forEach((side) => {
+        const off = 15 + ((i + k * 3) % 4);
+        allAutoHouses.push({
+          x: s.x1 + dx * segLen * t + px * side * off,
+          z: s.z1 + dz * segLen * t + pz * side * off,
+          w: 7 + ((i + k) % 4), d: 6 + ((i + side + 1) % 3), town: true,
+        });
+      });
+    });
+  }
+  // Town open ground satellite shows clear: Eidgah, bus terminal yard,
+  // Choumatha pond wedge, school/college fields, upazila compound.
+  const townOpen = [
+    { x: 526, z: -4047, r: 52 }, { x: -420, z: -3993, r: 46 },
+    { x: 186, z: -3165, r: 48 }, { x: -320, z: -4080, r: 48 },
+    { x: 615, z: -4028, r: 42 }, { x: 1062, z: -3557, r: 55 },
+    { x: 326, z: -3818, r: 38 },
+  ];
+  const townSeen = [];
   const filteredOsmBuildings = allAutoHouses.filter((b) => {
+    if (inZone1(b.x, b.z) && townOpen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < o.r)) return false;
+    if (b.town) {
+      if (townSeen.some((o) => Math.hypot(b.x - o.x, b.z - o.z) < 14)) return false;
+      townSeen.push(b);
+    }
     const nearLandmark = landmarks.some((lm) =>
       Math.hypot(b.x - lm.x, b.z - lm.z) < (lm.type === 'gate' ? 42 : 22)
     );
@@ -2307,7 +2362,7 @@ export async function createOsmWorld(scene) {
     const twoStorey = [];
     filteredOsmBuildings.forEach((b, idx) => {
       const hash = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453) % 1;
-      (hash < 0.68 ? oneStorey : twoStorey).push({ ...b, idx });
+      (hash < (b.town ? 0.45 : 0.68) ? oneStorey : twoStorey).push({ ...b, idx });
       obstacles.push({ x: b.x, z: b.z, radius: Math.max(b.w, b.d) * 0.52 });
     });
     window.__houseMix = { one: oneStorey.length, two: twoStorey.length };
