@@ -20,6 +20,17 @@ function box(w, h, d, mat, x = 0, y = 0, z = 0) {
   return m;
 }
 
+const nightGlassMats = [];
+const nightHeadMats = [];
+const nightTailMats = [];
+let modesNight = false;
+function setModesNight(isDark) {
+  if (Boolean(isDark) === modesNight) return;
+  modesNight = Boolean(isDark);
+  nightGlassMats.forEach((m) => { m.emissiveIntensity = modesNight ? 0.85 : 0; });
+  nightHeadMats.forEach((m) => { m.emissiveIntensity = modesNight ? 2.6 : 0; });
+  nightTailMats.forEach((m) => { m.emissiveIntensity = modesNight ? 1.6 : 0; });
+}
 function createAICarMesh(color, police = false) {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({
@@ -28,7 +39,9 @@ function createAICarMesh(color, police = false) {
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.4 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x0f172a, roughness: 0.12, transparent: true, opacity: 0.8,
+    emissive: 0xffb45c, emissiveIntensity: 0, // cabin light at night
   });
+  nightGlassMats.push(glassMat);
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
   g.add(box(1.9, 0.55, 4.4, bodyMat, 0, 0.55, 0));
   g.add(box(1.7, 0.5, 2.1, glassMat, 0, 1.05, -0.15));
@@ -44,14 +57,20 @@ function createAICarMesh(color, police = false) {
     w.position.set(x, 0.36, z);
     g.add(w);
   });
+  const headMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff, emissive: 0xfef08a, emissiveIntensity: 0,
+  });
+  nightHeadMats.push(headMat);
   [-0.6, 0.6].forEach((x) => {
-    const hl = new THREE.Mesh(
-      new THREE.SphereGeometry(0.1, 8, 8),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfef08a, emissiveIntensity: 1.2 })
-    );
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), headMat);
     hl.position.set(x, 0.62, 2.22);
     g.add(hl);
   });
+  const tailMat = new THREE.MeshStandardMaterial({
+    color: 0x7f1d1d, emissive: 0xff1e1e, emissiveIntensity: 0,
+  });
+  nightTailMats.push(tailMat);
+  g.add(box(1.3, 0.12, 0.07, tailMat, 0, 0.62, -2.22));
   g.visible = false;
   return g;
 }
@@ -668,8 +687,8 @@ export function createModes(scene, world, graph, car, hooks = {}) {
 
   function obstacles() {
     if (state !== 'running' && state !== 'countdown') return [];
-    if (mode === 'race') return racers;
-    if (mode === 'police') return [criminal];
+    if (mode === 'race') return racers.map((r) => ({ x: r.x, z: r.z, radius: r.radius, kind: 'racer' }));
+    if (mode === 'police') return [{ x: criminal.x, z: criminal.z, radius: criminal.radius, kind: 'criminal' }];
     return [];
   }
 
@@ -678,6 +697,7 @@ export function createModes(scene, world, graph, car, hooks = {}) {
     stop,
     update,
     obstacles,
+    setNight: setModesNight,
     get mode() { return mode; },
     get state() { return state; },
     get inputLocked() { return state === 'countdown'; },

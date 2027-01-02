@@ -1714,7 +1714,7 @@ export async function createOsmWorld(scene) {
         const mesh = createRoadRibbon(path, width, yOff, mat, isTrunk ? 0.06 : 0.1);
         if (mesh) worldGroup.add(mesh);
         for (let i = 0; i < path.length - 1; i++) {
-          roadSegments.push({ x1: path[i].x, z1: path[i].z, x2: path[i + 1].x, z2: path[i + 1].z });
+          roadSegments.push({ x1: path[i].x, z1: path[i].z, x2: path[i + 1].x, z2: path[i + 1].z, hw: width / 2 });
         }
         minimapRoads.push({ pts: path, isTrunk });
       });
@@ -1834,7 +1834,7 @@ export async function createOsmWorld(scene) {
     const mesh = createRoadRibbon(pts, 5.6, 0.105, localRoadMat, 0.12);
     if (mesh) worldGroup.add(mesh);
     for (let i = 0; i < pts.length - 1; i++) {
-      roadSegments.push({ x1: pts[i].x, z1: pts[i].z, x2: pts[i + 1].x, z2: pts[i + 1].z });
+      roadSegments.push({ x1: pts[i].x, z1: pts[i].z, x2: pts[i + 1].x, z2: pts[i + 1].z, hw: 2.8 });
     }
     minimapRoads.push({ pts, isTrunk: false });
   });
@@ -1861,10 +1861,84 @@ export async function createOsmWorld(scene) {
     const mesh = createRoadRibbon(pts, width, 0.112, localRoadMat, 0.12);
     if (mesh) worldGroup.add(mesh);
     for (let i = 0; i < pts.length - 1; i++) {
-      roadSegments.push({ x1: pts[i].x, z1: pts[i].z, x2: pts[i + 1].x, z2: pts[i + 1].z });
+      roadSegments.push({ x1: pts[i].x, z1: pts[i].z, x2: pts[i + 1].x, z2: pts[i + 1].z, hw: width / 2 });
     }
     minimapRoads.push({ pts, isTrunk: false });
   });
+
+  // ---- Final road sweep helpers ----
+  // roadClearInfo: signed clearance from the nearest asphalt EDGE
+  // (centreline distance minus that road's half-width) + nearest point.
+  // shiftOffRoad pushes a building/pond centre away from the road until
+  // its footprint radius clears the asphalt. Nothing sits on a road.
+  const sweepStats = { pondsShifted: 0, landmarksShifted: 0, housesShifted: 0 };
+  function roadClearInfo(x, z) {
+    let best = Infinity;
+    let bx = x;
+    let bz = z;
+    for (let i = 0; i < roadSegments.length; i++) {
+      const sg = roadSegments[i];
+      if (Math.abs((sg.x1 + sg.x2) / 2 - x) > 160 || Math.abs((sg.z1 + sg.z2) / 2 - z) > 160) continue;
+      const vx = sg.x2 - sg.x1;
+      const vz = sg.z2 - sg.z1;
+      const l2 = vx * vx + vz * vz || 1;
+      let t = ((x - sg.x1) * vx + (z - sg.z1) * vz) / l2;
+      t = Math.max(0, Math.min(1, t));
+      const px = sg.x1 + vx * t;
+      const pz = sg.z1 + vz * t;
+      const clear = Math.hypot(x - px, z - pz) - (sg.hw || 3.75);
+      if (clear < best) { best = clear; bx = px; bz = pz; }
+    }
+    return { clear: best, px: bx, pz: bz };
+  }
+  function shiftOffRoad(obj, radius, margin = 1.2) {
+    let moved = false;
+    for (let iter = 0; iter < 20; iter++) {
+      const info = roadClearInfo(obj.x, obj.z);
+      if (info.clear >= radius + margin) break;
+      let dx = obj.x - info.px;
+      let dz = obj.z - info.pz;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.01) { dx = -1; dz = 0; } else { dx /= len; dz /= len; }
+      const push = radius + margin - info.clear + 0.5;
+      obj.x += dx * push;
+      obj.z += dz * push;
+      moved = true;
+    }
+    return moved;
+  }
+  // Pond rectangle vs asphalt: sample the perimeter, shift until clear.
+  function pondMinClear(p) {
+    let mn = Infinity;
+    const stepX = Math.max(4, p.w / 6);
+    const stepZ = Math.max(4, p.d / 6);
+    for (let gx = p.x - p.w / 2; gx <= p.x + p.w / 2 + 0.1; gx += stepX) {
+      mn = Math.min(mn, roadClearInfo(gx, p.z - p.d / 2).clear);
+      mn = Math.min(mn, roadClearInfo(gx, p.z + p.d / 2).clear);
+    }
+    for (let gz = p.z - p.d / 2; gz <= p.z + p.d / 2 + 0.1; gz += stepZ) {
+      mn = Math.min(mn, roadClearInfo(p.x - p.w / 2, gz).clear);
+      mn = Math.min(mn, roadClearInfo(p.x + p.w / 2, gz).clear);
+    }
+    return mn;
+  }
+  function shiftPondOffRoad(p) {
+    let moved = false;
+    for (let iter = 0; iter < 24; iter++) {
+      const mn = pondMinClear(p);
+      if (mn >= 1.2) break;
+      const info = roadClearInfo(p.x, p.z);
+      let dx = p.x - info.px;
+      let dz = p.z - info.pz;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.01) { dx = -1; dz = 0; } else { dx /= len; dz /= len; }
+      const push = Math.max(4, 1.7 - mn);
+      p.x += dx * push;
+      p.z += dz * push;
+      moved = true;
+    }
+    return moved;
+  }
 
   const spawnPoint = {
     x: 631.0,
@@ -1883,7 +1957,7 @@ export async function createOsmWorld(scene) {
     { x: 186, z: -3165, w: 46, d: 52, triangle: true }, // 3-corner large blue pond in Bakerganj Choumatha wedge
     // Zone 1 (Bakerganj town) satellite-guided ponds among dense housing
     { x: 620, z: -3650, w: 30, d: 22, paved: false },
-    { x: -250, z: -3750, w: 26, d: 20, paved: false },
+    // (pond near FRCJ Young Tech school sat ON the road: removed)
     { x: 80, z: -3300, w: 24, d: 18, paved: true },
     // Zone 2 (Bharpasha-Ruhitarpar-Bottala) satellite: pond frontage breaks
     // along rural N8, no continuous shops; large pond west, ponds both
@@ -1906,7 +1980,7 @@ export async function createOsmWorld(scene) {
     { x: 295, z: 3180, w: 44, d: 30, paved: false },
     { x: 625, z: 5620, w: 34, d: 430, paved: false }, // canal east, south hub
     { x: 320, z: 5420, w: 48, d: 34, paved: false },
-    { x: 715, z: 5920, w: 54, d: 38, paved: false },
+    { x: 790, z: 5960, w: 54, d: 38, paved: false },
     // Zone 5 (Kaliganj-Padrishibpur) satellite: grove pond behind Kaliganj
     // Bazar (SE water is the existing canal), pond/field breaks in the
     // rural canal gap, ponds around New Market / St Alfred's, south ponds.
@@ -1948,6 +2022,7 @@ export async function createOsmWorld(scene) {
     { x: 180, z: -5350, w: 50, d: 34, paved: false },
     { x: -380, z: -5750, w: 56, d: 38, paved: false },
   ];
+  ponds.forEach((p) => { if (shiftPondOffRoad(p)) sweepStats.pondsShifted++; });
   ponds.forEach((p) => { const g = buildPond(p, pondWaterMat); worldGroup.add(g); chunkGroups.push(g); });
 
   // Zone 4 satellite fields/fill plots + Adorsho Gram east embankment.
@@ -2115,6 +2190,20 @@ export async function createOsmWorld(scene) {
 
   // Playground / Football Field on the RIGHT (west) side of Hasnaina Mosque Road
   const playground = { x: -72, z: 52, w: 26, d: 22 };
+  // Every playground/field rectangle: no grass blades/tufts inside.
+  const playgrounds = [
+    playground,
+    { x: 408, z: -2120, w: 20, d: 14 },
+    { x: 425, z: -2565, w: 58, d: 44 },
+    { x: 526, z: -4047, w: 64, d: 44 },
+    { x: -1450, z: 520, w: 110, d: 76 },
+    { x: -320, z: -4055, w: 34, d: 22 },
+    { x: 326, z: -3808, w: 22, d: 16 },
+    { x: 615, z: -4018, w: 24, d: 16 },
+    { x: -2770, z: -885, w: 55, d: 170 },
+  ];
+  const inPlaygroundRect = (x, z) => playgrounds.some((pg) =>
+    Math.abs(x - pg.x) < pg.w * 0.55 && Math.abs(z - pg.z) < pg.d * 0.55);
   { const g = buildPlayground(playground.x, playground.z, playground.w, playground.d); worldGroup.add(g); chunkGroups.push(g); }
   // Ruhitarpar Primary School Field & Helipad Mini Stadium
   { const g = buildPlayground(408, -2120, 20, 14, 'স্কুল মাঠ'); worldGroup.add(g); chunkGroups.push(g); }
@@ -2153,6 +2242,9 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'দোকান', missionName: 'লক্ষীপাশা বাজার - দোকান', x: 622, z: 150, color: '#f97316' },
     { type: 'shop', label: 'দোকান', missionName: 'লক্ষীপাশা বাজার - দোকান', x: 628, z: 182, color: '#f97316' },
     { type: 'shop', label: 'শামীম টি স্টোর', x: 598, z: -235, color: '#f97316' },
+    // Between Bhangapul and Bharpasha Bottala: no shop row, Munir Bari only
+    { type: 'shop', label: 'মুনির বাড়ি', missionName: 'মুনির বাড়ি', x: 618, z: -1005, color: '#65a30d' },
+    { type: 'roadsign', label: 'মুনির বাড়ি', x: 642, z: -985, color: '#65a30d' },
     // 3 Shops near Jamina School (EAST side of Sikdar Bari Gate along the main road)
     { type: 'shop', label: 'জনাব আবুল স্টোর', x: 56, z: -44, color: '#f97316' },
     { type: 'shop', label: 'সরদার স্টোর', x: 70, z: -46, color: '#f97316' },
@@ -2200,7 +2292,7 @@ export async function createOsmWorld(scene) {
     { type: 'banyan', label: '', x: 552, z: -1512, color: '#2f6b2f' },
     { type: 'banyan', label: '', x: 628, z: -1396, color: '#2f6b2f' },
     { type: 'shop', label: 'রয়্যাল এন্টারপ্রাইজ (RFC)', x: 524, z: -1800, color: '#f97316' },
-    { type: 'fuel', label: 'মিশু ফিলিং স্টেশন', x: 472, z: -2142, color: '#3b82f6' },
+    { type: 'fuel', label: 'মিশু ফিলিং স্টেশন', x: 398, z: -2142, color: '#3b82f6' }, // main road WEST side, setback + parking
     { type: 'roadsign', label: 'ফিহা ব্রিকস লেন', x: 462, z: -2112, color: '#10b981' },
     { type: 'school', floors: 1, label: 'রুহিতারপাড় প্রাইমারি স্কুল', x: 405, z: -2125, color: '#3b82f6' },
     { type: 'fire', label: 'ফায়ার সার্ভিস ও সিভিল ডিফেন্স স্টেশন', x: 398, z: -2425, color: '#dc2626' },
@@ -2233,7 +2325,7 @@ export async function createOsmWorld(scene) {
     // mission stop snaps to the service road ~8m west, still reachable.
     { type: 'hut', label: 'সাহেবগঞ্জ খেয়াঘাট', x: 1248, z: -3319, color: '#0ea5e9' },
     { type: 'shop', label: 'বাকেরগঞ্জ বাস স্ট্যান্ড মার্কেট', x: -406, z: -3893, color: '#f97316' },
-    { type: 'shop', label: 'সাকুরা পরিবহন কাউন্টার, বাকেরগঞ্জ', x: -445, z: -4040, color: '#ef4444' },
+    { type: 'shop', label: 'সাকুরা পরিবহন কাউন্টার, বাকেরগঞ্জ', x: -468, z: -4040, color: '#ef4444' },
     { type: 'mosque', label: 'বাকেরগঞ্জ বাস টার্মিনাল মসজিদ', x: -455, z: -3825, color: '#10b981' },
     { type: 'madrasa', label: 'ফিউচার ফোকাস কোচিং সেন্টার', x: -435, z: -3965, color: '#8b5cf6' },
     { type: 'shop', label: 'বি রিভার ক্যাফে (B River Cafe)', x: 41, z: -3958, color: '#f97316' },
@@ -2279,8 +2371,8 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'চৌমাথা দোকান', x: 352, z: -3052, color: '#3b82f6' },
     { type: 'shop', label: 'চৌমাথা দোকান', x: 415, z: -3018, color: '#ec4899' },
     { type: 'shop', label: 'বাস কাউন্টার', x: -392, z: -3862, color: '#ef4444' },
-    { type: 'shop', label: 'বাস কাউন্টার', x: -398, z: -3968, color: '#f59e0b' },
-    { type: 'fuel', label: 'বাকেরগঞ্জ গ্যাস স্টেশন', x: -410, z: -4105, color: '#0ea5e9' },
+    { type: 'shop', label: 'বাস কাউন্টার', x: -452, z: -3968, color: '#f59e0b' }, // west side, off asphalt
+    { type: 'fuel', label: 'বাকেরগঞ্জ গ্যাস স্টেশন', x: -462, z: -4105, color: '#0ea5e9' }, // west side, setback + parking
     // Expanded-area landmarks from OSM named nodes (west/east/south corridors)
     { type: 'shop', label: 'রহমগঞ্জ বাজার', x: -1780, z: -3339, color: '#f97316' },
     { type: 'shop', label: 'কালিগঞ্জ বাজার', x: -2103, z: -2094, color: '#f97316' },
@@ -2289,7 +2381,7 @@ export async function createOsmWorld(scene) {
     { type: 'shop', label: 'কালাসকাঠি খেয়াঘাট', x: 1551, z: -3105, color: '#0ea5e9' },
     { type: 'shop', label: 'পাটাবুনিয়া ফেরি ঘাট', x: 4514, z: 2323, color: '#0ea5e9' },
     { type: 'roadsign', label: 'লেবুখালী', x: 507, z: 4764, color: '#facc15' },
-    { type: 'shop', label: 'লেবুখালী বাস স্টেশন', x: 476, z: 5684, color: '#f97316' },
+    { type: 'shop', label: 'লেবুখালী বাস স্টেশন', x: 428, z: 5684, color: '#f97316' },
     // Zone 4 satellite south-bank hub: density jumps after bridge --
     // bazaar shops both sides, toll office, Pagla bus counters, canal east.
     { type: 'shop', label: 'পায়রা সেতু টোল অফিস', x: 538, z: 5345, color: '#0ea5e9' },
@@ -2364,7 +2456,34 @@ export async function createOsmWorld(scene) {
     { type: 'banner', label: 'প্রিয় লিডারের সালাম নিন — চা-সিঙ্গারা ফ্রি (শুধু স্বপ্নে!)', x: 652, z: 120, bg: '#7e22ce', rotY: -0.2 },
     { type: 'banner', label: 'ভোট দিলে রাস্তা চওড়া হবে, না দিলেও গাড়ি চলবে — মেম্বার পদপ্রার্থী', x: 18, z: -38, bg: '#c2410c', rotY: 0 },
   ];
+  // Final sweep: no landmark building on any road. Signs/gates/bridges/
+  // banners/park sit roadside by design and are exempt.
+  {
+    const lmRadius = {
+      school: 9, mosque: 7.5, madrasa: 8, church: 10, temple: 7, hut: 4,
+      shop: 6, union: 12, hospital: 12, minar: 5, fuel: 8.5, fire: 10,
+      supermarket: 9, banyan: 2,
+    };
+    landmarks.forEach((lm) => {
+      const r = lmRadius[lm.type];
+      if (r && shiftOffRoad(lm, r)) sweepStats.landmarksShifted++;
+    });
+  }
   landmarks.forEach((lm) => { const g = buildLandmarkStructure(lm, obstacles); worldGroup.add(g); chunkGroups.push(g); });
+  // Bus stand parking apron: west side of main road, space in front of
+  // counters/market so buses/cars park off the asphalt.
+  {
+    const apron = new THREE.Mesh(
+      new THREE.PlaneGeometry(36, 250),
+      new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.94 })
+    );
+    apron.rotation.x = -Math.PI / 2;
+    apron.rotation.z = 0.288;
+    apron.position.set(-420, 0.045, -3972);
+    apron.receiveShadow = true;
+    worldGroup.add(apron);
+    chunkGroups.push(apron);
+  }
 
   // Single campus boundary per school/college/madrasa: gate faces nearest road,
   // Bangladesh flag at gate mouth, access road ends at the gate (not centre).
@@ -2428,6 +2547,21 @@ export async function createOsmWorld(scene) {
   const baseRoadSegCount = roadSegments.length;
   landmarks.forEach((lm) => {
     if (lm.type === 'bridge' || lm.type === 'roadsign') return;
+    // Upazila Health Complex: driveway aligned with its WEST gate
+    // (997,-3655 building, wall gate at x=969) straight out to the road,
+    // so entry/exit and hospital respawn use the same connected road.
+    if (lm.label === 'বাকেরগঞ্জ উপজেলা স্বাস্থ্য কমপ্লেক্স') {
+      const gate = { x: 969, z: -3655 };
+      const nr = nearestRoadPoint(940, -3652, baseRoadSegCount);
+      const pts = [{ x: nr.x, z: nr.z }, { x: 940, z: -3653 }, gate, { x: 985, z: -3655 }];
+      const mesh = createRoadRibbon(pts, 6.4, 0.108, localRoadMat, 0.12);
+      if (mesh) worldGroup.add(mesh);
+      for (let i = 0; i < pts.length - 1; i++) {
+        roadSegments.push({ x1: pts[i].x, z1: pts[i].z, x2: pts[i + 1].x, z2: pts[i + 1].z, hw: 3.2 });
+      }
+      minimapRoads.push({ pts, isTrunk: false });
+      return;
+    }
     const spec = campusSpecs[lm.label];
     if (spec) {
       const gp = campusGatePoint(spec);
@@ -2436,7 +2570,7 @@ export async function createOsmWorld(scene) {
         const spurPts = [{ x: nr.x, z: nr.z }, { x: gp.x, z: gp.z }];
         const mesh = createRoadRibbon(spurPts, 5.4, 0.102, localRoadMat, 0.12);
         if (mesh) worldGroup.add(mesh);
-        roadSegments.push({ x1: nr.x, z1: nr.z, x2: gp.x, z2: gp.z });
+        roadSegments.push({ x1: nr.x, z1: nr.z, x2: gp.x, z2: gp.z, hw: 2.7 });
         minimapRoads.push({ pts: spurPts, isTrunk: false });
       }
       return;
@@ -2455,7 +2589,7 @@ export async function createOsmWorld(scene) {
       ];
       const mesh = createRoadRibbon(spurPts, 5.4, 0.102, localRoadMat, 0.12);
       if (mesh) worldGroup.add(mesh);
-      roadSegments.push({ x1: nr.x, z1: nr.z, x2: ex, z2: ez });
+      roadSegments.push({ x1: nr.x, z1: nr.z, x2: ex, z2: ez, hw: 2.7 });
       minimapRoads.push({ pts: spurPts, isTrunk: false });
     }
   });
@@ -2567,6 +2701,7 @@ export async function createOsmWorld(scene) {
       }))
     ),
   ];
+  houses.forEach((h) => { if (shiftOffRoad(h, 6)) sweepStats.housesShifted++; });
   houses.forEach((h) => { const g = buildSimpleHouse(h.x, h.z, h, obstacles); worldGroup.add(g); chunkGroups.push(g); });
 
   // Combine real OSM building footprints + procedural roadside houses along all 5km village roads
@@ -2750,7 +2885,10 @@ export async function createOsmWorld(scene) {
       const h = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453) % 1;
       const nearBottala = Math.hypot(b.x - 592, b.z + 1422) < 190;
       const townEdge = b.z < -2550;
-      const keep = nearBottala ? 0.55 : townEdge ? 0.45 : 0.2;
+      // Bhangapul<->Bottala stretch: shops/houses only AT Bottala,
+      // Munir Bari landmark in between, otherwise open roadside.
+      const bottalaStretch = b.z > -1350 && b.z < -650;
+      const keep = nearBottala ? 0.55 : bottalaStretch ? 0.04 : townEdge ? 0.45 : 0.2;
       if (h > keep) return false;
     }
     if (!b.town && inZone3(b.x, b.z)) {
@@ -2837,7 +2975,7 @@ export async function createOsmWorld(scene) {
       Math.hypot(b.x - lm.x, b.z - lm.z) < (lm.type === 'gate' ? 42 : 22)
     );
     const nearHouse = houses.some((h) => Math.hypot(b.x - h.x, b.z - h.z) < 16);
-    const nearRoad = distToSegments(b.x, b.z, roadSegments) < 9.5;
+    const nearRoad = roadClearInfo(b.x, b.z).clear < Math.max(b.w, b.d) * 0.42 + 0.8;
     const inPond = ponds.some((p) => Math.abs(b.x - p.x) < p.w * 0.8 && Math.abs(b.z - p.z) < p.d * 0.8);
     const inRiver = distToSegments(b.x, b.z, riverSegments) < 52;
     const onBridge = b.x > 380 && b.x < 560 && b.z > 3150 && b.z < 5450;
@@ -3334,6 +3472,7 @@ export async function createOsmWorld(scene) {
     if (!p || roadClearance(p.x, p.z) < 8.4) continue;
     if (p.x > 390 && p.x < 540 && p.z > 3180 && p.z < 5380) continue; // Payra bridge deck
     if (ponds.some((pd) => Math.abs(p.x - pd.x) < pd.w * 0.6 && Math.abs(p.z - pd.z) < pd.d * 0.6)) continue;
+    if (inPlaygroundRect(p.x, p.z)) continue; // no grass on playgrounds/fields
     const scale = 0.55 + vRand() * 1.05;
     dummy.position.set(p.x, 0, p.z);
     dummy.rotation.set(0, vRand() * Math.PI, 0);
@@ -3911,7 +4050,7 @@ export async function createOsmWorld(scene) {
       dummy.position.y = 0.032;
       dummy.updateMatrix();
       rimInst.setMatrixAt(placed, dummy.matrix);
-      ponds.push({ x: p.x, z: p.z, w: r * 1.7, d: r * squash * 1.7 }); // minimap + later clearance
+      ponds.push({ x: p.x, z: p.z, w: r * 1.4, d: r * squash * 1.4 }); // minimap + later clearance
       placed++;
     }
     pondInst.count = placed;
@@ -4514,13 +4653,13 @@ export async function createOsmWorld(scene) {
   }
 
   // Fuel stations: existing Mishu + 2 new, all signed '⛽ জ্বালানি'
-  const fuelStations = [{ x: 472, z: -2142, name: 'মিশু ফিলিং স্টেশন' }];
+  const fuelStations = [{ x: 398, z: -2142, name: 'মিশু ফিলিং স্টেশন' }]; // west side
   {
     const existingSign = createSignboardSprite('⛽ জ্বালানি', '#1e3a8a', '#facc15');
     existingSign.scale.set(11, 2.4, 1);
-    existingSign.position.set(472, 11.5, -2142);
+    existingSign.position.set(398, 11.5, -2142);
     const signGroup = new THREE.Group();
-    signGroup.position.set(472, 0, -2142);
+    signGroup.position.set(398, 0, -2142);
     existingSign.position.set(0, 11.5, 0);
     signGroup.add(existingSign);
     signGroup.userData.viewDist = 900;
@@ -4595,13 +4734,14 @@ export async function createOsmWorld(scene) {
     }
 
     [
-      { name: 'লক্ষীপাশা ফিলিং স্টেশন', anchor: { x: 640, z: 40 } },
-      { name: 'বাকেরগঞ্জ ফিলিং স্টেশন', anchor: { x: 300, z: -3040 } },
-    ].forEach(({ name, anchor }) => {
+      { name: 'লক্ষীপাশা ফিলিং স্টেশন', anchor: { x: 640, z: 40 }, maxX: 605 },
+      { name: 'বাকেরগঞ্জ ফিলিং স্টেশন', anchor: { x: 300, z: -3040 }, maxX: 210 },
+    ].forEach(({ name, anchor, maxX }) => {
       let spot = null;
-      for (let tries = 0; tries < 1200 && !spot; tries++) {
-        const cand = roadsideSpot(18, 26, anchor, 310);
-        if (!cand || !clearSpot(cand.x, cand.z, 15.5, 34)) continue;
+      for (let tries = 0; tries < 2400 && !spot; tries++) {
+        const cand = roadsideSpot(20, 30, anchor, 310);
+        // Gas stations on the WEST side of the main road, with setback.
+        if (!cand || cand.x > maxX || !clearSpot(cand.x, cand.z, 15.5, 34)) continue;
         spot = cand;
       }
       if (spot) {
@@ -4980,6 +5120,7 @@ export async function createOsmWorld(scene) {
       if (px > 380 && px < 560 && pz > 3100 && pz < 5450) continue; // bridge deck
       if (approxRoadDist(px, pz) < 8.6) continue; // >= ~5.6m true clearance
       if (ponds.some((pd) => Math.abs(px - pd.x) < pd.w * 0.58 && Math.abs(pz - pd.z) < pd.d * 0.58)) continue;
+      if (inPlaygroundRect(px, pz)) continue; // no grass on playgrounds/fields
       const slot = grassFreeSlots.length ? grassFreeSlots.pop() : grassNextSlot++;
       if (slot >= GRASS_CAPACITY) break;
       dummy.position.set(px, 0, pz);
@@ -5150,6 +5291,19 @@ export async function createOsmWorld(scene) {
       e.obj.visible = d < e.viewDist * qualityViewScale + CHUNK_CELL * 0.72;
       if (e.obj.visible) visibleChunks++;
     });
+  }
+  // Road sweep verification: count anything still on asphalt.
+  {
+    const lmRadius = { school: 9, mosque: 7.5, madrasa: 8, church: 10, temple: 7, hut: 4, shop: 6, union: 12, hospital: 12, minar: 5, fuel: 8.5, fire: 10, supermarket: 9, banyan: 2 };
+    let violations = 0;
+    ponds.forEach((p) => { if (pondMinClear(p) < 0.5) violations++; });
+    landmarks.forEach((lm) => {
+      const r = lmRadius[lm.type];
+      if (r && roadClearInfo(lm.x, lm.z).clear < r) violations++;
+    });
+    houses.forEach((h) => { if (roadClearInfo(h.x, h.z).clear < 6) violations++; });
+    sweepStats.violations = violations;
+    console.info('[roadsweep]', JSON.stringify(sweepStats));
   }
   updateChunks(spawnPoint.x, spawnPoint.z, true);
   console.info(`[chunks] entries=${chunkEntries.length} visibleAtSpawn=${visibleChunks}`);

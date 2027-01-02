@@ -324,12 +324,15 @@ export function createEnvironment(scene, world, weather, car, renderer) {
     world.waterMat.color.setHex(s.waterColor);
     // Wet look: darker + glossy in rain so puddles/lanes streak-reflect lights
     const wet = currentSeason === 'rainy';
+    // Snow lightly whitens the road too (not full white: asphalt + tyre
+    // tracks still read through the pale tint).
+    const roadTint = wet ? 0x8b95a5 : currentSeason === 'winter' ? 0xdfe9f2 : 0xffffff;
     world.roadMat.roughness = s.roadRoughness;
-    world.roadMat.color.setHex(wet ? 0x8b95a5 : 0xffffff);
+    world.roadMat.color.setHex(roadTint);
     world.roadMat.envMapIntensity = wet ? 1.6 : 0.9;
     if (world.localRoadMat && world.localRoadMat !== world.roadMat) {
       world.localRoadMat.roughness = wet ? 0.3 : 0.9;
-      world.localRoadMat.color.setHex(wet ? 0x8b95a5 : 0xffffff);
+      world.localRoadMat.color.setHex(roadTint);
       world.localRoadMat.envMapIntensity = wet ? 1.4 : 0.7;
     }
     car.state.gripFactor = s.grip;

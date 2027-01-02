@@ -36,6 +36,10 @@ const speedValueEl = document.getElementById('speed-value');
 const fuelValueEl = document.getElementById('fuel-value');
 const walletValueEl = document.getElementById('wallet-value');
 const damageValueEl = document.getElementById('damage-value');
+const balancePill = document.getElementById('balance-pill');
+const garagePill = document.getElementById('garage-pill');
+const garageTextEl = document.getElementById('garage-text');
+const garageArrowEl = document.getElementById('garage-arrow');
 const menuWalletEl = document.getElementById('menu-wallet');
 const missionPill = document.getElementById('mission-pill');
 const missionPhaseEl = document.getElementById('mission-phase');
@@ -425,6 +429,7 @@ startBtn.addEventListener('click', () => {
   resultBanner.classList.add('hidden');
   drivingActions.classList.remove('hidden');
   speedPill.classList.remove('hidden');
+  if (balancePill) balancePill.classList.remove('hidden');
   // Apply selected mode. Police/Race are Real Area only.
   let modeToStart = selectedMode;
   if ((modeToStart === 'police' || modeToStart === 'race') && !modes) modeToStart = 'free';
@@ -461,6 +466,9 @@ exitBtn.addEventListener('click', () => {
   startOverlay.classList.remove('hidden');
   drivingActions.classList.add('hidden');
   speedPill.classList.add('hidden');
+  if (balancePill) balancePill.classList.add('hidden');
+  if (garagePill) garagePill.classList.add('hidden');
+  if (audio.stopHorn) audio.stopHorn();
   missionPill.classList.add('hidden');
   minimapCanvas.classList.add('hidden');
   document.getElementById('gps-pill').classList.add('hidden');
@@ -681,8 +689,28 @@ function honkHorn() {
   audio.playHorn();
   if (traffic && typeof traffic.honk === 'function') traffic.honk(car.mesh.position);
 }
+// Continuous horn on its own pointer: works on long press AND while
+// GAS/BRK/steer are held with other fingers (multitouch). Pointer capture
+// keeps the release event on the button even if the finger slides.
 const hornBtn = document.getElementById('horn-btn');
-if (hornBtn) hornBtn.addEventListener('click', () => { honkHorn(); hornBtn.blur(); });
+if (hornBtn) {
+  const hornStart = (e) => {
+    e.preventDefault();
+    try { hornBtn.setPointerCapture(e.pointerId); } catch (err) { /* older browser */ }
+    audio.init();
+    if (audio.startHorn) audio.startHorn(); else audio.playHorn();
+    if (traffic && typeof traffic.honk === 'function') traffic.honk(car.mesh.position);
+  };
+  const hornStop = (e) => {
+    if (e) e.preventDefault();
+    if (audio.stopHorn) audio.stopHorn();
+    hornBtn.blur();
+  };
+  hornBtn.addEventListener('pointerdown', hornStart);
+  hornBtn.addEventListener('pointerup', hornStop);
+  hornBtn.addEventListener('pointercancel', hornStop);
+  hornBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+}
 
 function takePhoto() {
   // preserveDrawingBuffer is false: render once and read the canvas back in
@@ -726,7 +754,7 @@ function repairPlaces() {
     const xz = placeXZ(w);
     if (xz) out.push({ ...xz, name: w.name || w.label || 'Workshop', icon: '🔧' });
   });
-  (world.fuelStations || (mapMode === 'osm' ? [{ x: 472, z: -2142, name: 'Mishu Filling Station' }] : [])).forEach((f) => {
+  (world.fuelStations || (mapMode === 'osm' ? [{ x: 398, z: -2142, name: "Mishu Filling Station" }] : [])).forEach((f) => {
     const xz = placeXZ(f);
     if (xz) out.push({ ...xz, name: f.name || f.label || 'Fuel station', icon: '⛽' });
   });
@@ -749,6 +777,7 @@ function tryRepair() {
   if (!missions) { showToast('🔧 Wallet শুধু Real Area map-এ আছে'); return; }
   if (missions.spendTk(cost)) {
     car.state.damage = 0;
+    car.state.hits = 0;
     audio.init(); audio.playCashChime();
     walletValueEl.textContent = `৳${missions.walletTk}`;
     menuWalletEl.textContent = `৳${missions.walletTk}`;
@@ -764,7 +793,8 @@ if (repairBtn) repairBtn.addEventListener('click', () => { tryRepair(); repairBt
 // warning (75) -> fire (92) with a short countdown -> blast -> respawn at
 // Bakerganj Upazila Health Complex with a hospital fee. Repairing at a
 // workshop/fuel station before the countdown ends prevents the blast.
-const HOSPITAL = { x: 993, z: -3640, heading: Math.PI, name: 'বাকেরগঞ্জ উপজেলা স্বাস্থ্য কমপ্লেক্স' };
+// Respawn on the hospital driveway, facing the west gate / building (east).
+const HOSPITAL = { x: 952, z: -3653, heading: Math.PI / 2, name: 'বাকেরগঞ্জ উপজেলা স্বাস্থ্য কমপ্লেক্স' };
 let damageStage = 0; // 0 ok, 1 grey, 2 black, 3 fire
 let fireCountdown = -1;
 let blastBusy = false;
@@ -772,8 +802,8 @@ function updateDamageStages(dt) {
   const dmg = currentDamage();
   const stage = dmg >= 92 ? 3 : dmg >= 75 ? 2 : dmg >= 55 ? 1 : 0;
   if (stage > damageStage) {
-    if (stage === 1) showToast('⚠ গাড়ি থেকে হালকা ধোঁয়া — workshop-এ repair করো');
-    if (stage === 2) showToast('⚠ কালো ধোঁয়া! গাড়ি ধীর হচ্ছে — এখনই workshop-এ যাও');
+    if (stage === 1) showToast('⚠ সাদা ধোঁয়া! কাছের garage screen-এ দেখানো হচ্ছে 🔧');
+    if (stage === 2) showToast('⚠ কালো ধোঁয়া! এখনই কাছের garage-এ যাও 🔧');
     if (stage === 3) { fireCountdown = 6; showToast('🔥 গাড়িতে আগুন! blast হওয়ার আগে repair করো!'); }
   }
   if (stage < 3) fireCountdown = -1;
@@ -796,6 +826,7 @@ function updateDamageStages(dt) {
       setTimeout(() => {
         if (flash) flash.classList.add('hidden');
         car.state.damage = 0;
+        car.state.hits = 0;
         car.state.fuel = Math.max(car.state.fuel, 35);
         car.teleport(HOSPITAL.x, HOSPITAL.z, HOSPITAL.heading);
         damageStage = 0;
@@ -858,7 +889,7 @@ window.addEventListener('keydown', (e) => {
       car.resetPosition();
       break;
     case 'KeyH':
-      if (!e.repeat) honkHorn();
+      if (!e.repeat) { audio.init(); if (audio.startHorn) audio.startHorn(); if (traffic && traffic.honk) traffic.honk(car.mesh.position); }
       break;
     case 'KeyP':
       if (!e.repeat) takePhoto();
@@ -879,6 +910,9 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
   switch (e.code) {
+    case 'KeyH':
+      if (audio.stopHorn) audio.stopHorn();
+      break;
     case 'ShiftLeft':
     case 'ShiftRight':
     case 'KeyN':
@@ -957,6 +991,7 @@ document.querySelectorAll('.touch-btn').forEach((btn) => {
   };
   btn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    try { btn.setPointerCapture(e.pointerId); } catch (err) { /* older browser */ }
     setKey(true);
   });
   btn.addEventListener('pointerup', () => setKey(false));
@@ -1562,9 +1597,11 @@ function computeOffroad(pos) {
     t = Math.max(0, Math.min(1, t));
     const d = Math.hypot(pos.x - (sg.x1 + dx*t), pos.z - (sg.z1 + dz*t));
     if (d < best) best = d;
-    if (best < 4) break;
+    if (best < 9) break;
   }
-  const val = best === Infinity ? 1 : Math.max(0, Math.min(1, (best - 6) / 10));
+  // Road + shoulder (~9m from centreline) is fully paved: no slowdown,
+  // no dust. Off-road roughness only builds well clear of the asphalt.
+  const val = best === Infinity ? 1 : Math.max(0, Math.min(1, (best - 9) / 12));
   offroadCache = { at: elapsed, val };
   return val;
 }
@@ -1684,6 +1721,21 @@ function drawMinimap(carPos, heading) {
     minimapCtx.textAlign = 'center';
     minimapCtx.fillText('🔧', toMapX(xz.x), toMapY(xz.z));
   });
+  // Smoking (11+ hits): nearest garage marker clamped to minimap edge.
+  if ((Number(car.state.hits) || 0) >= 11) {
+    let bestG = null;
+    repairPlaces().forEach((p) => {
+      const d = Math.hypot(carPos.x - p.x, carPos.z - p.z);
+      if (!bestG || d < bestG.d) bestG = { ...p, d };
+    });
+    if (bestG) {
+      const gx = Math.max(10, Math.min(w - 10, toMapX(bestG.x)));
+      const gy = Math.max(10, Math.min(h - 10, toMapY(bestG.z)));
+      minimapCtx.font = '14px system-ui';
+      minimapCtx.textAlign = 'center';
+      minimapCtx.fillText('🔧', gx, gy);
+    }
+  }
 
   if (modes && selectedMode === 'police' && (modes.state === 'running' || modes.state === 'countdown')) {
     const cp = modes.criminalPos;
@@ -1774,6 +1826,11 @@ function animate(now) {
   const driveInput = modes && modes.inputLocked
     ? { up: false, down: false, left: false, right: false, space: false, nitro: false }
     : input;
+  // Damage rules by mode: race = OFF, police = criminal ram free (wall
+  // hits still count), free/taxi = normal hit-count damage.
+  car.state.damageMode = activeMode;
+  if (traffic && traffic.setNight) traffic.setNight(env.isDark);
+  if (modes && modes.setNight) modes.setNight(env.isDark);
   if (car.setSurface) car.setSurface(computeOffroad(car.mesh.position));
   const carInfo = car.update(dt, driveInput, env.isDark, allObstacles, world.isBlockedByWater);
   if (carInfo.didCollide) audio.playCollision();
@@ -1818,9 +1875,36 @@ function animate(now) {
     // Repair prompt (never auto-spends): near workshop/fuel, damaged, slow.
     updateDamageStages(dt);
     const dmg = currentDamage();
+    const hits = Number(car.state.hits) || 0;
     if (damageValueEl) {
-      setText(damageValueEl, dmg > 0 ? `• 🔧${Math.round(dmg)}%` : '');
-      damageValueEl.classList.toggle('hidden', dmg <= 0);
+      setText(damageValueEl, hits > 0 ? `• 💥${hits}/15` : '');
+      damageValueEl.classList.toggle('hidden', hits <= 0);
+    }
+    // Nearby garage suggestion once smoke starts (11+ hits): nearest
+    // workshop/fuel name + distance + direction arrow, until repaired.
+    if (garagePill) {
+      if (hits >= 11) {
+        let bestG = null;
+        repairPlaces().forEach((p) => {
+          const d = Math.hypot(carInfo.position.x - p.x, carInfo.position.z - p.z);
+          if (!bestG || d < bestG.d) bestG = { ...p, d };
+        });
+        if (bestG) {
+          garagePill.classList.remove('hidden');
+          setText(garageTextEl, bestG.d < 32
+            ? `🔧 ${bestG.name} — Repair button চাপো (৳${repairCost()})`
+            : `🔧 কাছের garage: ${bestG.name} • ${Math.round(bestG.d)}m`);
+          if (garageArrowEl) {
+            const ang = Math.atan2(bestG.x - carInfo.position.x, bestG.z - carInfo.position.z);
+            let rel = ang - carInfo.heading;
+            while (rel > Math.PI) rel -= Math.PI * 2;
+            while (rel < -Math.PI) rel += Math.PI * 2;
+            garageArrowEl.style.transform = `rotate(${(-rel * 180 / Math.PI - 90).toFixed(0)}deg)`;
+          }
+        }
+      } else {
+        garagePill.classList.add('hidden');
+      }
     }
     if (repairBtn) setText(repairBtn, dmg > 0 ? `🔧 ৳${repairCost()}` : '🔧 Repair');
     if (dmg > 0 && carInfo.speedKmh < 25 && elapsed - lastRepairPromptAt > 20) {
@@ -1839,7 +1923,7 @@ function animate(now) {
 
   // Refuel at marked fuel stations: cost scales with missing fuel, not punishing
   if (mapMode === 'osm' && isPlaying && car.state.fuel < 92 && elapsed - lastRefuelAt > 4) {
-    const stations = world.fuelStations || [{ x: 472, z: -2142, name: 'Mishu Filling Station' }];
+    const stations = world.fuelStations || [{ x: 398, z: -2142, name: "Mishu Filling Station" }];
     const near = stations.find((f) => Math.hypot(carInfo.position.x - f.x, carInfo.position.z - f.z) < 26);
     if (near && carInfo.speedKmh < 25) {
       lastRefuelAt = elapsed;

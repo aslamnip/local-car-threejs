@@ -684,7 +684,9 @@ export function createCar(scene, options = {}) {
     drift: 0, // drift amount 0..1 (magnitude)
     driftSlip: 0, // signed drift -1..1 (+ = slipping into a left steer)
     steerLimit: 0.58, // current speed-sensitive steering lock, radians
-    damage: 0, // 0..100; hard impacts add, repair = set state.damage = 0
+    damage: 0, // 0..100 derived from hits (see applyImpactDamage)
+    hits: 0, // counted impacts: <=10 nothing, 11 white smoke, 13 black, 15 fire
+    damageMode: 'taxi', // 'race' = damage OFF, 'police' = criminal ram free
     bump: 0, // speed-breaker impulse: main sets ~1 on crossing, car decays it
   };
   let driftSlip = 0; // signed, smoothed; mirrored into state each update
@@ -706,13 +708,21 @@ export function createCar(scene, options = {}) {
     chassis.position.y = 0;
   }
 
-  // Forgiving staged damage: light bumps (<~29 km/h) do nothing. Smoke
-  // needs many accumulated hits: ~55 grey, ~75 black, ~92 fire (main.js
-  // runs the fire countdown -> blast -> hospital respawn).
-  function applyImpactDamage(impactSpeed) {
-    if (impactSpeed < 8 || damageCooldown > 0) return;
-    const add = Math.min(18, Math.pow(impactSpeed - 8, 1.25) * 0.35);
-    state.damage = Math.min(100, state.damage + add);
+  // Hit-count damage (user rule): 10 hits = nothing at all, 11th hit =
+  // white smoke, 13-14 = black smoke, 15th = fire -> blast -> hospital.
+  // Light bumps (<~18 km/h) don't even count. Race mode: damage OFF.
+  // Police mode: ramming the criminal is free (bust meter handles it);
+  // wall/tree hits still count. Repair resets hits + damage to 0.
+  function syncDamageFromHits() {
+    const h = state.hits;
+    state.damage = h >= 15 ? 95 : h >= 13 ? 80 : h >= 11 ? 60 : h * 2;
+  }
+  function applyImpactDamage(impactSpeed, kind) {
+    if (state.damageMode === 'race') return;
+    if (state.damageMode === 'police' && kind === 'criminal') return;
+    if (impactSpeed < 5 || damageCooldown > 0) return;
+    state.hits = Math.min(15, (Number(state.hits) || 0) + 1);
+    syncDamageFromHits();
     damageCooldown = 1.0;
   }
 
@@ -801,7 +811,8 @@ export function createCar(scene, options = {}) {
 
     // Damage: clamp (external repair sets 0), tick the impact cooldown.
     // Above 75 (black-smoke stage) the engine limps, easing to -30% at 100.
-    state.damage = THREE.MathUtils.clamp(Number(state.damage) || 0, 0, 100);
+    state.hits = Math.max(0, Math.min(15, Number(state.hits) || 0));
+    syncDamageFromHits();
     if (damageCooldown > 0) damageCooldown -= dt;
     const damageFactor = state.damage > 75
       ? 1 - 0.3 * ((state.damage - 75) / 25)
@@ -925,7 +936,7 @@ export function createCar(scene, options = {}) {
       state.x = prevX;
       state.z = prevZ;
       if (Math.abs(state.speed) > 4) didCollide = true;
-      applyImpactDamage(Math.abs(state.speed));
+      applyImpactDamage(Math.abs(state.speed), 'wall');
       state.speed *= -0.25;
     }
 
@@ -945,7 +956,7 @@ export function createCar(scene, options = {}) {
         state.x += nx * overlap;
         state.z += nz * overlap;
         if (Math.abs(state.speed) > 4) didCollide = true;
-        applyImpactDamage(Math.abs(state.speed));
+        applyImpactDamage(Math.abs(state.speed), obs.kind || 'wall');
         // Impact bounce & speed loss
         state.speed *= -0.3;
       }
@@ -1038,9 +1049,12 @@ export function createCar(scene, options = {}) {
     // off-road = dirt/dust. Low quality sprays half the particles.
     const scrubbingNow = Math.abs(state.speed) > 8
       && ((isBraking && Math.abs(state.speed) > 14) || state.drift > 0.35 || input.space);
-    const sprayMode = currentSeason === 'winter' ? 'snow'
+    // Spray ONLY when tires scrub (hard brake / drift / handbrake).
+    // Normal driving — road or off-road, any speed — raises nothing.
+    const sprayMode = !scrubbingNow ? null
+      : currentSeason === 'winter' ? 'snow'
       : isRaining ? 'rain'
-      : offroad > 0.55 && (Math.abs(state.speed) > 14 || scrubbingNow) ? 'dirt' : null;
+      : 'dirt';
     const spraying = Boolean(sprayMode) && Math.abs(state.speed) > 7;
     spray.visible = spraying;
     if (spraying) {
@@ -1074,7 +1088,7 @@ export function createCar(scene, options = {}) {
     // Dust only with a reason: hard brake/drift/handbrake scrubbing, or
     // genuinely fast off-road. Normal paved/slow driving raises nothing.
     const dusting = currentSeason !== 'winter' && currentSeason !== 'rainy' && !isRaining
-      && (scrubbingNow || (offroad > 0.55 && Math.abs(state.speed) > 14));
+      && scrubbingNow;
     dust.points.visible = dusting;
     if (dusting) {
       const dustT = Math.min(1, Math.abs(state.speed) / 22) * Math.max(offroad, scrubbingNow ? 0.55 : 0);
@@ -1114,7 +1128,7 @@ export function createCar(scene, options = {}) {
       smoke.points.material.size = onFire ? 0.72 : state.damage >= 75 ? 0.58 : 0.42;
       if (onFire) smoke.points.material.color.setRGB(1.0, 0.42 + Math.random() * 0.18, 0.08);
       else if (state.damage >= 75) smoke.points.material.color.setRGB(0.13, 0.13, 0.14);
-      else smoke.points.material.color.setRGB(0.52, 0.54, 0.56);
+      else smoke.points.material.color.setRGB(0.92, 0.93, 0.95); // white smoke (11-12 hits)
       smoke.geo.setDrawRange(0, sprayQuality === 'high' ? smoke.count : smoke.count >> 1);
       for (let i = 0; i < smoke.count; i++) {
         const j = i * 3;
@@ -1180,7 +1194,8 @@ export function createCar(scene, options = {}) {
       drift: state.drift, // 0..1 magnitude
       driftSlip: state.driftSlip, // signed -1..1
       steerAngle: state.steerAngle,
-      damage: Math.round(state.damage), // 0..100 (repair: state.damage = 0)
+      damage: Math.round(state.damage),
+      hits: state.hits, // 0..15 counted impacts
       bump: state.bump, // remaining speed-breaker bounce amplitude
       bodyStyle,
     };

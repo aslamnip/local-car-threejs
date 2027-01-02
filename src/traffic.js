@@ -18,9 +18,26 @@ function box(w, h, d, mat, x = 0, y = 0, z = 0) {
   return m;
 }
 const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+// Night lighting shared materials: window/cabin light like a house,
+// headlight + taillight glow. Day = all off (setNight from main).
 const glassMat = new THREE.MeshStandardMaterial({
   color: 0x0f172a, roughness: 0.15, transparent: true, opacity: 0.75,
+  emissive: 0xffb45c, emissiveIntensity: 0,
 });
+const headlightMat = new THREE.MeshStandardMaterial({
+  color: 0xffffff, emissive: 0xfef08a, emissiveIntensity: 0,
+});
+const taillightMat = new THREE.MeshStandardMaterial({
+  color: 0x7f1d1d, emissive: 0xff1e1e, emissiveIntensity: 0,
+});
+let trafficNight = false;
+function setTrafficNight(isDark) {
+  if (Boolean(isDark) === trafficNight) return;
+  trafficNight = Boolean(isDark);
+  glassMat.emissiveIntensity = trafficNight ? 0.85 : 0; // cabin/window light
+  headlightMat.emissiveIntensity = trafficNight ? 2.6 : 0;
+  taillightMat.emissiveIntensity = trafficNight ? 1.6 : 0;
+}
 function wheel(r, w = 0.18) {
   const g = new THREE.CylinderGeometry(r, r, w, 12);
   g.rotateZ(Math.PI / 2);
@@ -38,7 +55,7 @@ function createBusMesh(color) {
   [-0.85, 0.85].forEach((x) => {
     const hl = new THREE.Mesh(
       new THREE.SphereGeometry(0.14, 8, 8),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfef08a, emissiveIntensity: 1.2 })
+      headlightMat
     );
     hl.position.set(x, 0.95, 4.85);
     g.add(hl);
@@ -68,7 +85,7 @@ function createThreeWheelerMesh(isCng, bodyColor) {
   });
   const hl = new THREE.Mesh(
     new THREE.SphereGeometry(0.11, 8, 8),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfef08a, emissiveIntensity: 1.2 })
+    headlightMat
   );
   hl.position.set(0, 0.58, 1.68);
   group.add(hl);
@@ -125,7 +142,7 @@ function createHondaMesh() {
   g.add(box(0.55, 0.06, 0.06, dark, 0, 0.98, 0.52)); // handlebar
   const hl = new THREE.Mesh(
     new THREE.SphereGeometry(0.09, 8, 8),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfef08a, emissiveIntensity: 1.3 })
+    headlightMat
   );
   hl.position.set(0, 0.82, 0.66);
   g.add(hl);
@@ -174,6 +191,11 @@ export function createTraffic(scene, trunkPaths = [], graph = null) {
     );
     brakeLight.position.set(0, kind === 'bus' ? 1.0 : 0.62, brakeLightZ[kind] || -1);
     mesh.add(brakeLight);
+    const tailGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(kind === 'bus' ? 1.9 : 0.5, 0.1, 0.06), taillightMat
+    );
+    tailGlow.position.set(0, (kind === 'bus' ? 1.0 : 0.62) - 0.16, (brakeLightZ[kind] || -1) - 0.02);
+    mesh.add(tailGlow);
     mesh.visible = false;
     scene.add(mesh);
     const v = {
@@ -431,6 +453,7 @@ export function createTraffic(scene, trunkPaths = [], graph = null) {
   return {
     update,
     honk,
+    setNight: setTrafficNight,
     vehicles,
     setDensity(mode, quality) {
       densityScale = 1;

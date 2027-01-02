@@ -259,29 +259,46 @@ export function createAudio() {
     src.stop(now + 0.09);
   }
 
-  function playHorn() {
-    if (!ctx || isMuted) return;
+  // Continuous horn: startHorn() sounds while held, stopHorn() releases.
+  // playHorn() is the short tap version. Multitouch-safe: the button uses
+  // its own pointer, independent of GAS/BRK/steer pointers.
+  let hornNodes = null;
+  function startHorn() {
+    if (!ctx || isMuted || hornNodes) return;
     const now = ctx.currentTime;
-    [415, 523].forEach((freq) => {
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 1400;
+    filter.connect(masterCompressor);
+    hornNodes = [415, 523].map((freq) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, now);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.55, now + 0.02);
-      gain.gain.setValueAtTime(0.55, now + 0.18);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 1400;
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(masterCompressor);
+      gain.gain.linearRampToValueAtTime(0.5, now + 0.02);
+      osc.connect(gain);
+      gain.connect(filter);
       osc.start(now);
-      osc.stop(now + 0.3);
+      return { osc, gain };
     });
+    hornNodes.filter = filter;
+  }
+  function stopHorn() {
+    if (!ctx || !hornNodes) return;
+    const now = ctx.currentTime;
+    const nodes = hornNodes;
+    hornNodes = null;
+    nodes.forEach(({ osc, gain }) => {
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.stop(now + 0.1);
+    });
+  }
+  function playHorn() {
+    startHorn();
+    setTimeout(stopHorn, 260);
   }
 
   function playCashChime() {
@@ -393,6 +410,8 @@ export function createAudio() {
     init,
     update,
     playHorn,
+    startHorn,
+    stopHorn,
     playCashChime,
     playCollision,
     startSiren,

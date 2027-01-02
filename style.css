@@ -771,3 +771,12 @@ body.photo-mode .criminal-arrow,body.photo-mode .toast{visibility:hidden !import
  .touch-btn{width:64px}
 }
 body.photo-mode .blast-flash{visibility:hidden !important}
+
+/* Balance back top-right under the minimap, separate from speed pill */
+.balance-pill{position:fixed;top:206px;right:16px;padding:6px 12px;border-radius:10px;border:1px solid var(--glass-border);background:var(--glass-bg);color:var(--text-main);font-size:15px;font-weight:800;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);pointer-events:none;z-index:25}
+.garage-pill{position:fixed;top:246px;right:16px;max-width:240px;padding:6px 12px;border-radius:10px;border:1px solid rgba(253,230,138,.7);background:rgba(69,26,3,.85);color:#fde68a;font-size:12px;font-weight:700;backdrop-filter:blur(10px);pointer-events:none;z-index:25}
+.garage-arrow{display:inline-block;transition:transform .15s linear}
+.horn-btn{touch-action:none;user-select:none;-webkit-user-select:none}
+.touch-btn{touch-action:none}
+body.photo-mode .balance-pill,body.photo-mode .garage-pill{visibility:hidden !important}
+@media (max-width:640px),(max-height:520px){.balance-pill{top:200px;right:10px}.garage-pill{top:238px;right:10px}}
